@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTractor System Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering reference for the people who maintain and port this tractor's stack
+   IDEA a vehicle service-manual system sheet: plan view, harness colours, signal tables, boot chart
+   PICTURE the tractor in plan, drawn to URDF scale, every enclosure, camera and antenna clickable
+   COLOUR canopy-enclosure teal band, white sheet, harness colours (Ethernet blue, USB green, CAN red, GNSS amber), soil ground under the plan
+   TYPE Barlow Semi Condensed for titles and drawings, Barlow for text, JetBrains Mono for names off the wire
+   LAYOUT laptop: teal title band with figures, plan view with detail panel beside; phone: stacked, plan turned upright with numbered parts */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1417);--ink:light-dark(#0f1f27,#e4edef);--mute:light-dark(#4b5e67,#9fb2b9);
+--line:light-dark(#d4dee2,#25373e);--panel:light-dark(#f1f6f7,#101c21);--band:light-dark(#0d5163,#0b3f4d);
+--teal:light-dark(#0d5163,#7cc8da);--eth:light-dark(#1f5fd3,#7da9ff);--usb:light-dark(#0a8558,#48d29d);
+--can:light-dark(#c42e26,#ff7d71);--gnss:light-dark(#a95f06,#f0b24f);--soil:light-dark(#efe5d3,#1b1813);
+--vine:light-dark(#4d8a35,#6fb055);--body:light-dark(#ffffff,#18272d);--tire:light-dark(#2b3033,#46525a);--hl:light-dark(#d6006f,#ff5fae)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,4.6vw,50px);font-weight:700}
+h2{font-size:clamp(26px,3vw,34px);font-weight:700;margin-bottom:10px}
+h3{font-size:20px;font-weight:600;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--teal)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.alt{background:var(--panel)}
+.lede{color:var(--mute);font-size:17px}
+.small{font-size:14px;color:var(--mute)}
+.top{background:var(--band);color:#fff;padding-bottom:26px}
+.top p{color:#d6eef3}
+.top .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 40px;align-items:end}
+.kf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.22);border-radius:8px;overflow:hidden}
+.kf div{background:var(--band);padding:10px 12px}
+.kf b{display:block;font:700 30px/1 "Barlow Semi Condensed",sans-serif;color:#fff;white-space:nowrap}
+.kf span{font-size:13.5px;color:#cfe8ee;line-height:1.3;display:block;margin-top:4px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14.5px;padding:8px 12px;border-radius:6px;border:1px solid var(--line);min-height:40px;display:flex;align-items:center}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--teal);color:var(--teal)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.hero{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:20px;align-items:start}
+.plan{position:relative;background:var(--soil);border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.plan svg{display:block;width:100%}
+.plan svg text{font-family:"Barlow Semi Condensed",sans-serif;font-size:13.5px;font-weight:600;paint-order:stroke;stroke:var(--soil);stroke-width:4px;stroke-linejoin:round}
+.plan .it{cursor:pointer;outline:none}
+.plan .it:focus-visible .o,.plan .it.sel .o{stroke:var(--hl);stroke-width:3}
+.plan .it.sel .w{fill-opacity:.34}
+.detail{border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:var(--bg);position:sticky;top:76px}
+.detail h3{margin:0 0 2px;font-size:22px}
+.detail .k{color:var(--mute);font-size:14px;margin-bottom:10px}
+.detail dl{margin:10px 0 0;display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr);gap:6px 12px;font-size:15px}
+.detail dt{color:var(--mute)}
+.detail dd{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.parts button{font:500 14.5px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px;cursor:pointer}
+.parts button b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:12px;margin-right:6px}
+.parts button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.parts button:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.ch{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;padding:3px 9px 3px 7px;border-radius:5px;border:1px solid var(--line);background:var(--bg);white-space:nowrap}
+.ch::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--c,var(--mute))}
+.eth{--c:var(--eth)}.usb{--c:var(--usb)}.can{--c:var(--can)}.gnss{--c:var(--gnss)}.ros{--c:var(--teal)}.pwr{--c:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0 0;font-size:14px;color:var(--mute)}
+/* layer stack */
+.lay{display:grid;grid-template-columns:34px minmax(0,1.05fr) minmax(0,1fr) minmax(0,1fr) 34px;gap:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);position:relative}
+.lay .hd{font:600 15px "Barlow Semi Condensed",sans-serif;padding:12px 14px;border-bottom:1px solid var(--line);color:var(--mute)}
+.lay .ln,.lay .lc{padding:12px 14px;border-bottom:1px solid var(--line);font-size:15px}
+.lay .ln b{display:block;font:600 18px/1.15 "Barlow Semi Condensed",sans-serif}
+.lay .ln span{color:var(--mute);font-size:14px}
+.lay .lc{border-left:1px solid var(--line)}
+.lay .last{border-bottom:0}
+.trk{position:relative;grid-row:2/span 8}
+.trk::before{content:"";position:absolute;left:50%;top:14px;bottom:14px;width:3px;margin-left:-1.5px;background:var(--c)}
+.trk.dn{--c:var(--teal)}.trk.up{--c:var(--gnss)}
+.trk::after{content:"";position:absolute;left:50%;margin-left:-7px;border:7px solid transparent}
+.trk.dn::after{bottom:2px;border-top:11px solid var(--teal)}
+.trk.up::after{top:2px;border-bottom:11px solid var(--gnss)}
+.trk i{position:absolute;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px var(--bg)}
+.trk.dn i{animation:dn 9s linear infinite}.trk.up i{animation:up 9s linear infinite}
+@keyframes dn{from{top:12px}to{top:calc(100% - 28px)}}
+@keyframes up{from{top:calc(100% - 28px)}to{top:12px}}
+@media(prefers-reduced-motion:reduce){.trk i{animation:none;top:12px}}
+/* generic */
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.card .ct{padding:12px 14px;background:var(--band);color:#fff;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card .ct b{font:700 26px/1 "Barlow Semi Condensed",sans-serif}
+.card .ct span{font-size:14px;color:#cfe8ee}
+.card.orin .ct{background:light-dark(#0b6a4a,#0b4a35)}
+.card dl{margin:0;padding:12px 14px;display:grid;grid-template-columns:minmax(70px,auto) minmax(0,1fr);gap:6px 12px;font-size:14.5px}
+.card dt{color:var(--mute)}.card dd{margin:0}
+.ph{position:relative}
+.ph img{display:block;width:100%;height:auto;border-radius:8px}
+.mk{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#fff;color:#0f1f27;font:700 13px Barlow,sans-serif;display:grid;place-items:center;box-shadow:0 0 0 2px #0f1f27,0 0 0 4px #fff}
+ol.key{margin:10px 0 0;padding-left:22px;font-size:15px}
+ol.key li{margin:3px 0}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+.scroll{overflow-x:auto}
+.dia{display:block;width:100%;min-width:880px;max-width:1180px;height:auto;color:var(--ink)}
+.dia text{font-family:"Barlow Semi Condensed",sans-serif;font-size:13.5px;fill:var(--ink)}
+.dia .b{font-weight:600;font-size:14.5px}
+.dia .m{fill:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--bg)}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font:600 14.5px "Barlow Semi Condensed",sans-serif;color:var(--mute);border-bottom:2px solid var(--line)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+/* network rows */
+.net{position:relative;padding-left:30px}
+.net::before{content:"";position:absolute;left:10px;top:20px;bottom:20px;width:4px;border-radius:2px;background:var(--eth)}
+.nr{position:relative;display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,1fr) minmax(0,1.5fr);gap:6px 16px;padding:10px 14px;border:1px solid var(--line);border-radius:7px;margin:8px 0;background:var(--bg);align-items:start}
+.nr::before{content:"";position:absolute;left:-20px;top:50%;width:20px;height:3px;background:var(--eth)}
+.nr b{font:600 17px "Barlow Semi Condensed",sans-serif;display:block}
+.nr .ip{font-family:"JetBrains Mono",monospace;font-size:13.5px;color:var(--mute)}
+.nr .cs{display:flex;flex-wrap:wrap;gap:6px}
+.nr.up{border-style:dashed}
+/* usb */
+.usbg{display:grid;grid-template-columns:minmax(0,1.1fr) 26px minmax(0,1fr);gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg)}
+.usbg .cams{display:grid;gap:6px}
+.cam{border-left:4px solid var(--usb);background:var(--panel);padding:6px 10px;border-radius:0 5px 5px 0;font-size:14.5px}
+.cam span{display:block;color:var(--mute);font-size:13.5px}
+.arr{height:3px;background:var(--usb);position:relative}
+.arr::after{content:"";position:absolute;right:-2px;top:-6px;border:7px solid transparent;border-left:10px solid var(--usb)}
+.orin{border:2px solid var(--ink);border-radius:7px;padding:10px 12px}
+.orin b{font:700 20px "Barlow Semi Condensed",sans-serif}
+.orin p{font-size:14px;margin:4px 0 0;color:var(--mute)}
+.bars{display:grid;gap:8px;margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(0,2fr) 92px;gap:12px;align-items:center;font-size:14.5px}
+.bar i{display:block;height:16px;border-radius:3px;background:var(--usb)}
+.bar i.e{background:var(--eth)}.bar i.l{background:var(--mute)}
+.bar span{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* pipeline + gates */
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:22px;position:relative}
+.st{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg);position:relative;font-size:14.5px}
+.st::after{content:"";position:absolute;right:-19px;top:22px;border:8px solid transparent;border-left:12px solid var(--teal)}
+.st:last-child::after{display:none}
+.st b{display:block;font:600 18px "Barlow Semi Condensed",sans-serif;margin-bottom:4px}
+.st .r{color:var(--mute);font-size:13.5px;margin-top:6px}
+.loop{margin-top:12px;border:2px dashed var(--gnss);border-radius:8px;padding:10px 14px;font-size:15px}
+.gates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.gate{border:1px solid var(--line);border-left:5px solid var(--can);border-radius:6px;padding:10px 12px;background:var(--bg);font-size:14.5px}
+.gate b{display:block;font:600 17px "Barlow Semi Condensed",sans-serif}
+.gate code{font-size:12.5px}
+.ok{margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:2px solid var(--ink);border-radius:8px;padding:12px 16px}
+.ok b{font:700 22px "Barlow Semi Condensed",sans-serif}
+/* tools */
+.tool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--bg)}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+select,input[type=number],input[type=text]{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--mute);border-radius:6px;padding:9px 10px;width:100%;min-height:44px}
+input[type=range]{width:100%;accent-color:var(--can);min-height:32px}
+.read{border-radius:8px;background:var(--panel);padding:14px 16px}
+.read .big{font:700 clamp(30px,4vw,44px)/1.05 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.read .bits{font-family:"JetBrains Mono",monospace;font-size:15px;letter-spacing:.06em;overflow-wrap:anywhere;margin:6px 0}
+.pre{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pre button,.copy{font:500 14px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:40px;cursor:pointer}
+.code{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:10px 0}
+.code .copy{position:absolute;right:8px;top:8px}
+.code pre{padding-top:50px}
+pre{margin:0;padding:14px 16px;overflow-x:auto;font:13.5px/1.5 "JetBrains Mono",monospace}
+.tl{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:12px 14px 8px}
+.tlr{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;height:42px;border-bottom:1px dashed var(--line)}
+.tlr b{font:700 17px "Barlow Semi Condensed",sans-serif}
+.tlt{position:relative;height:100%}
+.dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--usb);border:2px solid var(--bg)}
+.dot.old{background:var(--mute)}
+.tla{display:grid;grid-template-columns:44px minmax(0,1fr);font-size:13.5px;color:var(--mute)}
+.tla div{position:relative;height:22px}
+.tla div span{position:absolute;transform:translateX(-50%);white-space:nowrap;top:4px}
+#models td:first-child,#signals td:nth-child(2){white-space:nowrap}
+.today{position:absolute;top:0;bottom:0;width:2px;background:var(--can)}
+.note{border-left:4px solid var(--gnss);background:var(--panel);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15px;margin:12px 0}
+.foot{background:var(--band);color:#e2f3f7}
+.foot a{color:#fff}
+.foot h2{color:#fff}
+ul.src{columns:2;column-gap:32px;padding-left:18px;font-size:14.5px}
+ul.src li{break-inside:avoid;margin:2px 0}
+@media(max-width:1000px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}.st:nth-child(3)::after{display:none}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.hero,.top .grid,.tool{grid-template-columns:minmax(0,1fr)}.detail{position:static}.gates{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.g2,.g3{grid-template-columns:minmax(0,1fr)}.lay{display:block}.lay .hd,.trk{display:none}.lay .ln{border-bottom:0;padding-bottom:4px}.lay .lc{border-left:0;padding-top:4px;padding-bottom:8px}.lay .cu{border-bottom:1px solid var(--line);padding-bottom:14px}.lay .lc::before{display:block;font:600 14px "Barlow Semi Condensed",sans-serif;color:var(--teal)}.lay .cd::before{content:"Command, top-down"}.lay .cu::before{content:"Measurement, bottom-up";color:var(--gnss)}.nr{grid-template-columns:minmax(0,1fr)}.usbg{grid-template-columns:minmax(0,1fr)}.usbg .arr{display:none}.flow{grid-template-columns:minmax(0,1fr)}.st::after{display:none}.bar{grid-template-columns:minmax(0,1fr) 84px}.bar i{grid-column:1/-1;grid-row:2}ul.src{columns:1}}
+@media(max-width:600px){.kf{grid-template-columns:repeat(2,minmax(0,1fr))}.gates{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left;flex:none;max-width:45%}.stack td:empty{display:none}.detail dl,.card dl{grid-template-columns:minmax(0,1fr)}.detail dt,.card dt{margin-top:4px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+ <div class="wrap grid">
+  <div>
+   <h1>Six computers run OpenTractor: n1 coordinates, n2 drives, four Orins see</h1>
+   <p style="margin-top:14px">OpenTractor is the autonomy software for the Monarch electric tractor: a ROS 1 Noetic system spread over two Intel NUCs and four NVIDIA Jetson Orin NX modules in the canopy. They share one Ethernet LAN with n1 as ROS master. Cameras plug into the Orins over USB 3, and n2 reaches the tractor's controllers over two CAN buses. This page maps that system from the operator's screen down to the wheels, and back up.</p>
+   <p class="small" style="color:#bfe0e8;margin:0">Built from the files in this repo: specs, DBC-derived reports, Monarch devops scripts, URDF, bags and photos. Anything inferred is marked as inferred.</p>
+  </div>
+  <div class="kf" aria-label="Key figures">
+   <div><b>6</b><span>Linux hosts: 2 Intel NUC, 4 Jetson Orin NX</span></div>
+   <div><b>192</b><span>ROS 1 nodes in the running graph</span></div>
+   <div><b>10</b><span>camera streams: 6 RGB, 2 H.264, 2 ZED stereo</span></div>
+   <div><b>2</b><span>CAN buses on n2: 500 and 250 kbit/s</span></div>
+   <div><b>117</b><span>sensor signals in 15 groups</span></div>
+   <div><b>14</b><span>actuator command groups</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#plan">Plan view</a><a href="#layers">Layers</a><a href="#hardware">Hardware</a><a href="#compute">Compute</a><a href="#network">Network</a><a href="#usb">Cameras</a><a href="#can">CAN</a><a href="#frames">GNSS &amp; frames</a><a href="#boot">Power-up &amp; boot</a><a href="#software">Software</a><a href="#control">Control path</a><a href="#safety">Safety</a><a href="#signals">Sensors &amp; actuators</a><a href="#models">AI models</a><a href="#sim">Simulation</a><a href="#roadmap">Roadmap</a><a href="#gaps">Gaps</a><a href="#sources">Sources</a><a href="ros2-plan/">ROS 2 plan →</a>
+</nav>
+
+<section class="band" id="plan">
+ <div class="wrap">
+  <h2>Two canopy enclosures carry every computer and camera</h2>
+  <p class="lede">Plan view of the tractor, drawn to the scale of <code>dv_urdf.xml</code> in metres from <code>base_link</code>. Select any part to see what it is, where it sits, what it connects to and what runs on it.</p>
+  <div class="hero">
+   <div>
+    <div class="plan" id="planbox"><svg id="plansvg" role="img" aria-label="Plan view of the tractor showing the front and rear canopy enclosures, ten camera fields of view, two GNSS antennas and the wheels"></svg></div>
+    <div class="legend"><span class="ch usb">USB 3 camera field of view (illustrative)</span><span class="ch eth">Ethernet trunk</span><span class="ch gnss">GNSS antenna</span><span class="ch ros">Canopy outline</span></div>
+    <div class="parts" id="parts" aria-label="Parts"></div>
+   </div>
+   <aside class="detail" id="detail" aria-live="polite"></aside>
+  </div>
+  <p class="small" style="margin-top:12px">ZED, GNSS, wheel and reference-frame positions come from <code>dv_urdf.xml</code>. The body outline and the RGB, PTO and driver camera positions are schematic: the repo gives their direction and host, not their mounting coordinates. The vine rows mark the vineyard setting the row-following models were trained for.</p>
+ </div>
+</section>
+
+<section class="band alt" id="layers">
+ <div class="wrap">
+  <h2>Eight layers sit between the operator's tap and the wheels</h2>
+  <p class="lede">Read it top-down to follow a command from the touch screen to a valve, and bottom-up to follow a measurement from a sensor back to the operator. Every layer does something in both directions.</p>
+  <div class="lay" aria-label="System layers, command path and measurement path">
+   <span class="hd"></span><span class="hd">Layer and what lives there</span><span class="hd" style="color:var(--teal)">Command, top-down</span><span class="hd" style="color:var(--gnss)">Measurement, bottom-up</span><span class="hd"></span>
+   <div class="trk dn" style="grid-column:1"><i></i></div>
+   <div class="trk up" style="grid-column:5"><i></i></div>
+   <div class="ln"><b>1 · Operator &amp; remote</b><span>Touch LCD (smartscreen), tablet UI, Tailscale, Janus WebRTC, router with Wi-Fi and 4G LTE</span></div>
+   <div class="lc cd">The operator logs in on the touch screen wired to n1, or on a tablet, and picks a task. The choice enters ROS as tablet and task messages (<code>/can/output/tablet</code>, <code>TaskCommand</code>).</div>
+   <div class="lc cu">Live camera video reaches browsers through Janus over WebRTC, with a cloud TURN relay. Health indicators and alerts show on the HMI. Engineers reach n1 remotely over Tailscale.</div>
+   <div class="ln"><b>2 · Orchestration on n1</b><span>roscore :11311, system_manager_ws, hmi_server + nginx + MySQL, Mosquitto, OTA manager, NFS server</span></div>
+   <div class="lc cd">n1 hosts the ROS master every host registers with. It forwards HMI intent onto the ROS graph, and its restart manager can restart workspaces on any host.</div>
+   <div class="lc cu">n1 collects version and status from all six hosts over ROS and MQTT, stores HMI state in MySQL, and serves NFS shares for videos, debug output and data.</div>
+   <div class="ln"><b>3 · Autonomy decisions on n2</b><span>EKF localization, Piksi GNSS, guardrails, geofence, TEB planner, autodrive, copycat, path tracking</span></div>
+   <div class="lc cd">Planners turn the task into a path. Path tracking outputs speed and front-tyre-angle setpoints on <code>/control/drive</code>. Guardrails can cap the speed or stop the tractor.</div>
+   <div class="lc cu">The EKF fuses RTK GNSS, wheel odometry and IMU into a pose. Perception products become obstacle and row awareness. Planner status goes out at 10 Hz on <code>/planning_manager/status</code>.</div>
+   <div class="ln"><b>4 · Perception on x1–x4</b><span>YOLOv7, camera clarity, PIDNet, ZED point clouds, RowRunner, GRU odometry, Triton, TensorRT</span></div>
+   <div class="lc cd">Perception never commands the vehicle. It constrains the plan: detections feed guardrails, vine rows feed row following, and free space feeds the local map.</div>
+   <div class="lc cu">Ten camera streams arrive over USB 3. TensorRT models turn pixels and point clouds into detections, rows, segments, tracks and an inertial-odometry estimate.</div>
+   <div class="ln"><b>5 · Vehicle interface on n2</b><span>pydbc2msg / ros_can_handler, can_outbound_node, DBC files, can0 250k, can1 500k, firmware OTA</span></div>
+   <div class="lc cd">ROS messages are encoded into DBC frames. For example, <code>/can/output/drive</code> becomes <code>GILES01_Command_Drive</code>, with scaled bit fields, counters and limits.</div>
+   <div class="lc cu">Frames from the VCU, TCUs and BMS are decoded into ROS feedback (<code>DriveFeedback</code>, <code>HydraulicsFeedback</code>, <code>/feedback/steer</code>) and recorded to rosbags.</div>
+   <div class="ln"><b>6 · Controllers (ECUs)</b><span>TTC580 VCU (SIL 2), 2× Ecotron ET3206A TCU, TTC32 I/O, Sunwoda BMS, mVEC, IX3212</span></div>
+   <div class="lc cd">The TTC580 applies safety gates and limits, then drives valves and the inverter. It commands the Ecotron TCUs over J1939 (VCU 0x80 to TCU 0x70 and 0x71).</div>
+   <div class="lc cu">The controllers read analog, digital and frequency inputs and run diagnostics (open circuit, short, overcurrent). They broadcast feedback with rolling counters.</div>
+   <div class="ln"><b>7 · Actuators &amp; sensors</b><span>Steering valve, traction motor, brakes, gear and range motors, 3-point hitch, PTO, hydraulics, roof lift, lights</span></div>
+   <div class="lc cd">PWM, H-bridge and valve outputs move metal: the steering to ±61°, the gear motor to its target position, the hitch to a percentage of its travel.</div>
+   <div class="lc cu">Sensors produce millivolts, pulses and switch states: P13 and P14 steering angle, wheel speed up to 1000 Hz, pressures, temperatures and seatbelt.</div>
+   <div class="ln last"><b>8 · The tractor in the field</b><span>Electric drivetrain, Sunwoda HV battery, hydraulics, implements, vines</span></div>
+   <div class="lc cd last">The wheels turn, implements lift and the PTO spins.</div>
+   <div class="lc cu last">The field pushes back with slip, load, terrain, people and vines. Every layer above measures some of it.</div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="hardware">
+ <div class="wrap">
+  <h2>Every board, sensor and controller, and what it plugs into</h2>
+  <p class="lede">The bill of hardware the repo can support, with the public spec where one exists. Unknowns are listed as unknown, not guessed.</p>
+  <div class="g2">
+   <figure>
+    <div class="ph"><img src="img/rear-enclosure.jpg" alt="Rear electronics enclosure opened on a bench, showing camera mounts in both wings, harness connectors, a NUC-class board, a carrier PCB with coaxial connectors and a finned heatsink" width="1400" height="788">
+     <span class="mk" style="left:15%;top:13%">1</span><span class="mk" style="left:84%;top:13%">2</span><span class="mk" style="left:26%;top:37%">3</span><span class="mk" style="left:33%;top:64%">4</span><span class="mk" style="left:50%;top:81%">5</span><span class="mk" style="left:71%;top:87%">6</span><span class="mk" style="left:63%;top:51%">7</span><span class="mk" style="left:84%;top:46%">8</span></div>
+    <figcaption>Rear enclosure, opened. The compute plate swings out under the canopy shell.</figcaption>
+    <ol class="key"><li>Left-wing camera mount (rear-left camera)</li><li>Right-wing camera mount (rear-right camera)</li><li>Sealed harness connectors into each wing</li><li>NUC-class x86 board with SODIMM: n2 (appearance-based)</li><li>Carrier PCB with a row of coaxial RF connectors and module sites</li><li>Finned heatsink under the compute plate</li><li>Teal industrial Ethernet cables</li><li>"R" for rear, marked on the shell</li></ol>
+   </figure>
+   <figure>
+    <div class="ph"><img src="img/front-ports.jpg" alt="Front canopy enclosure port panel with Deutsch connectors, round sealed connectors, a large circular harness connector, two USB 3.0 bulkhead ports, an HDMI bulkhead and a breather vent" width="1400" height="477">
+     <span class="mk" style="left:24%;top:11%">1</span><span class="mk" style="left:12%;top:38%">2</span><span class="mk" style="left:29%;top:42%">3</span><span class="mk" style="left:44%;top:89%">4</span><span class="mk" style="left:57.5%;top:79%">5</span><span class="mk" style="left:69%;top:79%">6</span><span class="mk" style="left:84%;top:42%">7</span></div>
+    <figcaption>Front enclosure port panel, labelled "FRONT FACE" on the unit.</figcaption>
+    <ol class="key"><li>Teal Ethernet cable into the enclosure</li><li>Deutsch DT-style power and signal connector</li><li>Round sealed connectors, M12 style</li><li>Large circular multi-pin harness connector</li><li>Two USB 3.0 bulkhead ports (blue tongues)</li><li>HDMI bulkhead: with the USB ports, consistent with n1 driving the touch LCD (inferred)</li><li>Breather vent for pressure equalisation</li></ol>
+   </figure>
+  </div>
+  <h3>Hardware inventory</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Part</th><th>Qty</th><th>Where</th><th>Connects to</th><th>Key specs</th><th>Evidence</th></tr></thead>
+   <tbody>
+    <tr><td>Intel NUC, Core i5 x86 (n1, n2)</td><td class="n">2</td><td>n1 front, n2 rear</td><td>Ethernet; n1: HDMI + USB to LCD; n2: CAN interface with can0 and can1</td><td>Exact SKU and DRAM not in the repo</td><td>OpenTractor.docx, install scripts</td></tr>
+    <tr><td>NVIDIA Jetson Orin NX (x1–x4)</td><td class="n">4</td><td>Two per enclosure (inferred)</td><td>Ethernet; USB 3 cameras; on-module CAN</td><td>Family: up to 157 TOPS, 10–40 W, 8 or 16 GB LPDDR5. Memory SKU per board unknown</td><td>Release bundle, NVIDIA spec</td></tr>
+    <tr><td>Carrier PCB with Ethernet switch</td><td class="n">per enclosure</td><td>Compute plate</td><td>Orins, NUC, cameras</td><td><code>pcb_support.py</code> "monitors and sets switch errata, changes MAC", using I²C</td><td>pcb_support_x*.service, setup.sh</td></tr>
+    <tr><td>Router with Wi-Fi and 4G LTE</td><td class="n">1</td><td>Front enclosure</td><td>All hosts; WAN uplink</td><td><code>router.mt.local</code>; Ansible reaches it over SSH</td><td>OpenTractor.docx, /etc/hosts</td></tr>
+    <tr><td>Radio</td><td class="n">1</td><td>Not documented</td><td>LAN</td><td><code>radio.mt.local</code>. Role unknown; possibly an RTK-correction or telemetry radio</td><td>n2 /etc/hosts screenshot</td></tr>
+    <tr><td>Stereolabs ZED-family stereo camera</td><td class="n">2</td><td>Front (x3), rear (x4)</td><td>USB 3</td><td>IMU 100 Hz, image 10 Hz, cloud 10 Hz; depth 1.0–11.35 m front, 0.25–10.25 m rear</td><td>Sensor report, release configs</td></tr>
+    <tr><td>e-con See3CAM_CU20 RGB camera</td><td class="n">6</td><td>Enclosure wings, driver area, PTO</td><td>USB 3.1 to x1 or x2</td><td>AR0230AT, 1928×1088 active, 3.0 µm, 96 dB HDR. Runs 1920×1536 at 15 fps in this release</td><td>Camera serial map, e-con spec</td></tr>
+    <tr><td>H.264 camera streams</td><td class="n">2</td><td>Front (x1), rear (x2)</td><td>USB, ROS CompressedImage</td><td>Device type not documented</td><td>Sensor report</td></tr>
+    <tr><td>Swift Navigation Piksi Multi GNSS</td><td class="n">2</td><td>Canopy, front and rear</td><td>Ethernet, TCP to n2</td><td>cm-class RTK; GPS, GLONASS, Galileo, BeiDou, SBAS; 10 Hz position, 20 Hz raw, 100 Hz IMU</td><td>ethz_piksi_ros, URDF, Swift spec</td></tr>
+    <tr><td>Touch LCD</td><td class="n">1</td><td>Operator position</td><td>n1</td><td>smartscreen app on <code>DISPLAY=:0</code>; login and settings</td><td>OpenTractor.docx, start.sh</td></tr>
+    <tr><td>TTControl HY-TTC 580 (the VCU)</td><td class="n">1</td><td>Chassis</td><td>Vehicle CAN; private steering, battery and loader segments; hardwired I/O</td><td>TI TMS570 Cortex-R4F lockstep at 180 MHz; 96 configurable I/O, 36 PWM outputs with current sense; 154-pin; −40 to +85 °C; SIL 2, PL d, AgPL d, ASIL C</td><td>DBC node names, TTControl datasheet</td></tr>
+    <tr><td>Ecotron ET3206A TCU (TCU_ID1, TCU_ID2)</td><td class="n">2</td><td>Chassis</td><td>J1939 on vehicle CAN; H-bridges and high-side outputs</td><td>Gear and range motors, wheel speed, roof lift, operator switches. No public datasheet found</td><td>DBC comments</td></tr>
+    <tr><td>TTC32 I/O controller</td><td class="n">1+</td><td>Chassis</td><td>Thermal, steering and loader CAN segments</td><td>Sends leak, air temperature, steering and loader sensor frames</td><td>BattThrmlCtrl, SteeringPrivateCAN, Node_Front_Loader DBCs</td></tr>
+    <tr><td>Sunwoda BMS (BMS1, BMS2)</td><td class="n">2</td><td>Battery pack</td><td>Battery CAN to TTC580</td><td>Cells 0–5000 mV; pack and DC link 0–510 V; SOC; contactor open, precharge, closed</td><td>BMS DBC filename</td></tr>
+    <tr><td>mVEC relay module, IX3212 output modules</td><td class="n">3+</td><td>Roof, body, bed</td><td>CAN</td><td>12 relays plus a high-side output per mVEC message; 12 channels per IX3212 roof or bed module</td><td>Actuator report</td></tr>
+    <tr><td>VCU IMU</td><td class="n">1</td><td>Chassis</td><td>CAN: <code>GILES01_IMUdata_Fr01</code></td><td>±3.2768 g per axis at 0.0001 g resolution</td><td>Sensor report</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="compute">
+ <div class="wrap">
+  <h2>Six Linux hosts, each with one job</h2>
+  <p class="lede">Each host has a fixed hostname, IP and user, all three the same name (n1, n2, x1–x4). Each runs exactly one Monarch workspace, started by its own systemd unit.</p>
+  <div class="g3" id="hosts"></div>
+  <p class="small" style="margin-top:12px">Every host also runs <code>systemd_manager</code> (<code>systemd_controller.py</code>, <code>Restart=always</code> every 15 s, at most 3 restarts per 60 s), which reports service status to n1 over MQTT. The Orins also run <code>system_monitor_docker.service</code> and <code>pcb_support_xN.service</code>.</p>
+ </div>
+</section>
+
+<section class="band" id="network">
+ <div class="wrap">
+  <h2>One private LAN ties every host to n1</h2>
+  <p class="lede">Ethernet is the backbone. Every machine points <code>ROS_MASTER_URI</code> at <code>n1.mt.local:11311</code>, mounts shared folders from n1, and reports health to n1's MQTT broker. Names resolve through <code>/etc/hosts</code>, not DNS.</p>
+  <div class="net" id="net"></div>
+  <div class="legend"><span class="ch ros">ROS 1 (TCPROS via the master)</span><span class="ch eth">NFS / SSH / HTTP</span><span class="ch gnss">GNSS TCP stream</span><span class="ch pwr">MQTT status</span></div>
+  <div class="g2" style="margin-top:22px">
+   <div>
+    <h3>Services and ports</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Host</th><th>Service</th><th>Port</th><th>Purpose</th></tr></thead>
+     <tbody>
+      <tr><td>n1</td><td>rosmaster</td><td class="nw">11311/tcp</td><td>The master for all six hosts, started with <code>-w 3</code></td></tr>
+      <tr><td>n1</td><td>Mosquitto MQTT</td><td class="nw">1883/tcp</td><td>Status from every host's systemd_manager</td></tr>
+      <tr><td>n1</td><td>MQTT over WebSocket</td><td class="nw">9001/tcp</td><td>Browser and HMI clients</td></tr>
+      <tr><td>n1</td><td>nginx, site <code>hmiapp</code></td><td class="nw">HTTP</td><td>Serves the HMI web app (hmi_server)</td></tr>
+      <tr><td>n1</td><td>MySQL</td><td class="nw">3306/tcp</td><td><code>monarch_hmi</code> database; bound to 0.0.0.0</td></tr>
+      <tr><td>n1</td><td>Janus WebRTC gateway</td><td class="nw">WebRTC</td><td>Live camera streams, with a cloud TURN relay; admin HTTP API enabled</td></tr>
+      <tr><td>n1</td><td>NFS server, rpcbind</td><td class="nw">2049, 111</td><td>Shared data, video and debug folders</td></tr>
+      <tr><td>n1</td><td>Redis, Tailscale</td><td class="nw">local, overlay</td><td>Key-value cache; remote access</td></tr>
+      <tr><td>all</td><td>SSH</td><td class="nw">22/tcp</td><td>Ansible from n1 with key authentication</td></tr>
+      <tr><td>n2</td><td>Piksi TCP clients</td><td class="nw">55101, 55201, 55302</td><td>Rear RTK rover, front heading, rear SPP fallback</td></tr>
+      <tr><td class="nw">x1–x4</td><td>web_video_server</td><td class="nw">8080*</td><td>Debug camera streams</td></tr>
+      <tr><td class="nw">x1, x2</td><td>Triton inference server</td><td class="nw">8000/8001*</td><td>Model serving for the RGB pipelines</td></tr>
+     </tbody>
+    </table></div>
+    <p class="small">* Package default port. The repo's scripts do not override it.</p>
+   </div>
+   <div>
+    <h3>NFS shares exported by n1</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Export</th><th>Clients</th><th>Used for</th></tr></thead>
+     <tbody>
+      <tr><td><code>/opt/monarch/debug</code></td><td>x1–x4, n2 (fstab)</td><td>Debug dumps from every node</td></tr>
+      <tr><td><code>/opt/monarch/videos</code></td><td>x1–x4</td><td>Recorded camera video</td></tr>
+      <tr><td><code>/opt/monarch/data</code></td><td>x1–x4</td><td>Shared runtime data</td></tr>
+      <tr><td><code>/opt/monarch/xavier_logs</code></td><td>x1–x4</td><td>GPU-node logs (named from the Xavier era)</td></tr>
+      <tr><td><code>/opt/monarch/data_collection</code></td><td>x3 only</td><td>Front stereo data collection</td></tr>
+     </tbody>
+    </table></div>
+    <p class="small">All exports are <code>rw,sync,no_root_squash,no_subtree_check</code>, one line per client IP.</p>
+    <h3>Remote access and updates</h3>
+    <p>The router's 4G LTE and Wi-Fi give the tractor its uplink. Remote engineers reach n1 over Tailscale; the repo's guide installs v1.98.4 offline from a tarball. Browsers watch cameras through Janus with a cloud TURN relay. Releases arrive as a bundle (<code>mos-v2025.01.02.03.19</code>), either from a release bucket or from a <code>golden_build</code> folder. n1's OTA manager and Ansible push them to every host, and a cron job checks for OTA changes every hour.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="usb">
+ <div class="wrap">
+  <h2>Cameras plug straight into the Orins, because raw video won't fit on Ethernet</h2>
+  <p class="lede">Each Orin owns the cameras on its side of the tractor over USB 3. Raw pixels stay on the board that processes them, and only compact results (detections, masks, filtered clouds) cross the LAN as ROS topics.</p>
+  <div class="g2" id="usbmap"></div>
+  <h3>The arithmetic behind that choice</h3>
+  <div class="bars" id="bw"></div>
+  <p class="small" style="margin-top:8px">At 1920×1536 and 15 fps, one camera is 44.2 MP/s, or about 0.71 Gbit/s if streamed uncompressed as 16-bit UYVY (an assumption: the camera also supports MJPEG). Six RGB cameras total 265.4 MP/s. Point-cloud chains are cut down hard before publishing: the front ground filter uses 1 cm voxels over an 11.5 × 7.18 × 2.4 m region, which is about 198 million cells. It therefore caps the stored cloud at 100,000 points and downsamples above 2,000.</p>
+ </div>
+</section>
+
+<section class="band" id="can">
+ <div class="wrap">
+  <h2>n2 speaks CAN to the VCU; the VCU commands everything else</h2>
+  <p class="lede">n2 brings up two SocketCAN interfaces: <code>can1</code> at 500 kbit/s for vehicle command and feedback, and <code>can0</code> at 250 kbit/s, the J1939 rate. The TTC580 is the vehicle control unit. It takes <code>GILES01_*</code> commands from n2, commands the Ecotron TCUs over J1939, and runs private segments for steering, battery, thermal and loader.</p>
+  <figure class="scroll">
+   <svg class="dia" viewBox="0 0 980 640" role="img" aria-label="CAN topology: n2 and the Orins on two buses; the TTC580 VCU and two Ecotron TCUs on the 500 kbit/s vehicle bus; private steering, battery and thermal and loader segments behind the VCU; hardwired I/O under each TCU">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g fill="var(--bg)" stroke="currentColor" stroke-width="1.4">
+     <rect x="30" y="20" width="120" height="64" rx="6"/><rect x="165" y="20" width="120" height="64" rx="6"/>
+     <rect x="380" y="20" width="220" height="70" rx="6" stroke-width="2.4"/>
+     <rect x="690" y="20" width="120" height="64" rx="6"/><rect x="830" y="20" width="120" height="64" rx="6"/>
+    </g>
+    <text x="90" y="46" text-anchor="middle" class="b">x1 · Orin NX</text><text x="90" y="66" text-anchor="middle" class="m">CAN 500k (sw)</text>
+    <text x="225" y="46" text-anchor="middle" class="b">x2 · Orin NX</text><text x="225" y="66" text-anchor="middle" class="m">roof reboot via CAN</text>
+    <text x="490" y="44" text-anchor="middle" class="b">n2 · Intel NUC · tractor_ws</text><text x="490" y="64" text-anchor="middle" class="m">CAN decoder, can_outbound_node</text><text x="490" y="80" text-anchor="middle" class="m">ports can1 + can0</text>
+    <text x="750" y="46" text-anchor="middle" class="b">x3 · Orin NX</text><text x="750" y="66" text-anchor="middle" class="m">CAN 250k (sw)</text>
+    <text x="890" y="46" text-anchor="middle" class="b">x4 · Orin NX</text><text x="890" y="66" text-anchor="middle" class="m">CAN 250k (sw)</text>
+    <g stroke="var(--can)" stroke-width="4" fill="none" stroke-linecap="round">
+     <line x1="30" y1="150" x2="650" y2="150"/><line x1="680" y1="150" x2="950" y2="150" stroke-dasharray="10 6"/>
+    </g>
+    <g stroke="var(--can)" stroke-width="2" fill="none">
+     <line x1="90" y1="84" x2="90" y2="150"/><line x1="225" y1="84" x2="225" y2="150"/><line x1="440" y1="90" x2="440" y2="150"/>
+     <polyline points="560,90 560,115 700,115 700,150"/><line x1="750" y1="84" x2="750" y2="150"/><line x1="890" y1="84" x2="890" y2="150"/>
+     <line x1="180" y1="150" x2="180" y2="250"/><line x1="420" y1="150" x2="420" y2="250"/><line x1="580" y1="150" x2="580" y2="250"/>
+     <line x1="710" y1="150" x2="710" y2="250" stroke-dasharray="5 4"/>
+    </g>
+    <text x="300" y="174" text-anchor="middle" class="b" fill="var(--can)" style="fill:var(--can)">can1 · 500 kbit/s · vehicle bus</text>
+    <text x="300" y="192" text-anchor="middle" class="m">GILES01 commands + feedback</text>
+    <text x="830" y="174" text-anchor="middle" class="b" style="fill:var(--can)">can0 · 250 kbit/s</text>
+    <text x="830" y="192" text-anchor="middle" class="m">ECUs on this bus not documented</text>
+    <g fill="var(--bg)" stroke="currentColor" stroke-width="1.4">
+     <rect x="30" y="250" width="300" height="76" rx="6" stroke="var(--can)" stroke-width="2.4"/>
+     <rect x="350" y="250" width="140" height="76" rx="6"/><rect x="510" y="250" width="140" height="76" rx="6"/>
+     <rect x="670" y="250" width="280" height="76" rx="6" stroke-dasharray="5 4"/>
+    </g>
+    <text x="180" y="274" text-anchor="middle" class="b">TTC580 · VCU · J1939 SA 0x80</text>
+    <text x="180" y="294" text-anchor="middle" class="m">safety, steering, power, thermal, hydraulics</text>
+    <text x="180" y="312" text-anchor="middle" class="m">TTC_OK health; firmware OTA from n2</text>
+    <text x="420" y="274" text-anchor="middle" class="b">Ecotron ET3206A</text><text x="420" y="294" text-anchor="middle" class="m">TCU_ID1 · SA 0x71</text><text x="420" y="312" text-anchor="middle" class="m">right side</text>
+    <text x="580" y="274" text-anchor="middle" class="b">Ecotron ET3206A</text><text x="580" y="294" text-anchor="middle" class="m">TCU_ID2 · SA 0x72</text><text x="580" y="312" text-anchor="middle" class="m">left side</text>
+    <text x="810" y="274" text-anchor="middle" class="b">Other vehicle nodes</text><text x="810" y="294" text-anchor="middle" class="m">inverter, OBC, DC-DC, mVEC, IX3212</text><text x="810" y="312" text-anchor="middle" class="m">bus assignment not documented</text>
+    <g stroke="var(--can)" stroke-width="2" fill="none"><line x1="44" y1="326" x2="44" y2="560"/><line x1="44" y1="372" x2="70" y2="372"/><line x1="44" y1="432" x2="70" y2="432"/><line x1="44" y1="492" x2="70" y2="492"/></g>
+    <g stroke="var(--ink)" stroke-width="2" fill="none"><line x1="44" y1="552" x2="70" y2="552" stroke-dasharray="2 3"/></g>
+    <g fill="var(--panel)" stroke="var(--line)" stroke-width="1.2">
+     <rect x="70" y="348" width="260" height="48" rx="5"/><rect x="70" y="408" width="260" height="48" rx="5"/><rect x="70" y="468" width="260" height="48" rx="5"/><rect x="70" y="528" width="260" height="96" rx="5"/>
+     <rect x="350" y="360" width="140" height="210" rx="5"/><rect x="510" y="360" width="140" height="210" rx="5"/><rect x="670" y="360" width="280" height="210" rx="5"/>
+    </g>
+    <text x="82" y="368" class="b">Steering private CAN</text><text x="82" y="387" class="m">VCU_Steering 0x301 · TCU_Steering</text>
+    <text x="82" y="428" class="b">Battery CAN</text><text x="82" y="447" class="m">Sunwoda BMS1 + BMS2 → VCU</text>
+    <text x="82" y="488" class="b">Thermal + front-loader segments</text><text x="82" y="507" class="m">TTC32 I/O · IDs 0x300–0x305</text>
+    <text x="82" y="548" class="b">VCU hardwired outputs</text><text x="82" y="567" class="m">steering safety valve, loader valves,</text><text x="82" y="585" class="m">diverter, fan + pump PWM, TEC 1/2,</text><text x="82" y="603" class="m">power + ignition relays 8/9</text>
+    <g stroke="currentColor" stroke-width="1.4"><line x1="420" y1="326" x2="420" y2="360"/><line x1="580" y1="326" x2="580" y2="360"/></g>
+    <text x="362" y="382" class="b">Hardwired I/O</text>
+    <text x="362" y="402">Gear motor</text><text x="362" y="420">(H-bridge)</text><text x="362" y="440">Joystick</text><text x="362" y="460">Right wheel speed</text><text x="362" y="480">Roof lift FL, FR</text><text x="362" y="500">HSO 1–6</text><text x="362" y="520" class="m">0x18FF0071</text><text x="362" y="538" class="m">feedback</text>
+    <text x="522" y="382" class="b">Hardwired I/O</text>
+    <text x="522" y="402">Range motor</text><text x="522" y="420">Left wheel speed</text><text x="522" y="440">Roof lift RL, RR</text><text x="522" y="460">Seatbelt, occupancy</text><text x="522" y="480">Filter clog ×3</text><text x="522" y="500">H-bridge 1, 2</text><text x="522" y="520" class="m">0x18FF0072</text><text x="522" y="538" class="m">feedback</text>
+    <text x="684" y="382" class="b">J1939 addresses in the DBCs</text>
+    <text x="684" y="406">0x80  VCU (TTC580), source of commands</text>
+    <text x="684" y="428">0x70  TCU command address</text>
+    <text x="684" y="450">0x71  TCU_ID1, also Trans_CMD target</text>
+    <text x="684" y="472">0x72  TCU_ID2 feedback</text>
+    <text x="684" y="494">0x73  TCU firmware-version frame</text>
+    <text x="684" y="516">0x33  steering feedback, priority 3</text>
+    <text x="684" y="544" class="m">PF 0xEF = proprietary A, addressed</text>
+    <text x="684" y="562" class="m">PF 0xFF = proprietary B, broadcast</text>
+   </svg>
+   <figcaption>Software-visible CAN topology, built from the DBC files and n2's interface setup; this is not a verified harness pinout. The 500 kbit/s rate for x1 and x2 and 250 kbit/s for x3 and x4 are their software CAN settings. IDs 0x301 and 0x303 appear with different meanings in the thermal, steering and loader DBCs, so those segments cannot share one physical bus.</figcaption>
+  </figure>
+  <h3>Key frames on the bus</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Message</th><th>ID</th><th>J1939 decode</th><th>From → to</th><th>Carries</th></tr></thead>
+   <tbody>
+    <tr><td><code>GILES01_Command_Drive</code></td><td>—</td><td>—</td><td>n2 → VCU</td><td>FNR, gear, traction speed, velocity, steer angle, brake select and pressure, allow driving / driverless</td></tr>
+    <tr><td><code>VCU_TCU_Command</code></td><td class="nw">0x18EF7080</td><td class="nw">P6 · PF EF · DA 0x70 · SA 0x80</td><td>VCU → TCU</td><td>Gear and range target positions, lights, fan PWM, allow shifting, rolling counter (0–255), checksum</td></tr>
+    <tr><td><code>Trans_CMD</code></td><td class="nw">0x18EF7180</td><td class="nw">P6 · PF EF · DA 0x71 · SA 0x80</td><td>VCU → TCU_ID1</td><td>12-bit range and gear VREF, allow shifting</td></tr>
+    <tr><td><code>TCU_ID1_Ecotrons_right</code></td><td class="nw">0x18FF0071</td><td class="nw">P6 · PGN 0xFF00 · SA 0x71</td><td>TCU_ID1 → all</td><td>Gear position, right wheel rpm, motor current, faults</td></tr>
+    <tr><td><code>TCU_ID2_Ecotrons_left</code></td><td class="nw">0x18FF0072</td><td class="nw">P6 · PGN 0xFF00 · SA 0x72</td><td>TCU_ID2 → all</td><td>Range position, left wheel rpm, seatbelt, occupancy, filter clogs, faults</td></tr>
+    <tr><td><code>TCU_FirmwareVersion</code></td><td class="nw">0x18FF0073</td><td class="nw">P6 · PGN 0xFF00 · SA 0x73</td><td>TCU → all</td><td>Version multiplexor, build bytes 1–7, date field</td></tr>
+    <tr><td><code>TCU_Steering</code></td><td class="nw">0x0CFDD833</td><td class="nw">P3 · PGN 0xFDD8 · SA 0x33</td><td>Steering → VCU</td><td>Safety enabled, safety valve, P13/P14 raw angle and faults, counter</td></tr>
+    <tr><td><code>VCU_Steering</code></td><td class="nw">0x301</td><td>11-bit</td><td>Steering private CAN</td><td>Enable_Safety, RequestSafetyShutoff, redundant axle sensors</td></tr>
+    <tr><td><code>Output_Cmd</code></td><td class="nw">0x300</td><td>11-bit</td><td>TTC580 → thermal</td><td>Fan and water-pump duty, pump power, TEC 1 and 2</td></tr>
+    <tr><td><code>Leak_Sensor_Data</code></td><td class="nw">0x303</td><td>11-bit</td><td>TTC32 → TTC580</td><td>Leak sensors FL, FR, RL, RR</td></tr>
+    <tr><td><code>VALVE_INFO_1</code></td><td class="nw">0x305</td><td>11-bit</td><td>TTC580 → loader</td><td>Boom, tilt and 3rd-function valves (0–100 %), diverter</td></tr>
+    <tr><td><code>RoofLift_CMD</code></td><td class="nw">0x00F</td><td>11-bit, every 10</td><td>VCU → roof lift</td><td>12-bit RoofLift_VREF</td></tr>
+   </tbody>
+  </table></div>
+  <p class="small">Priority 3 on <code>TCU_Steering</code> beats the priority-6 drivetrain frames in arbitration, because a lower number wins. One 8-byte extended frame is about 128 bits before stuffing, roughly 0.26–0.30 ms at 500 kbit/s.</p>
+ </div>
+</section>
+
+<section class="band alt" id="frames">
+ <div class="wrap">
+  <h2>Two RTK antennas and a URDF frame tree locate every sensor</h2>
+  <div class="g2">
+   <div>
+    <p>Two Swift Piksi Multi receivers sit on the canopy, 1.73 m apart diagonally. n2's <code>ethz_piksi_ros</code> driver opens three TCP streams to them. <code>robot_state_publisher</code> loads <code>dv_urdf.xml</code> to give TF the fixed offsets from <code>base_link</code> to each antenna and camera. The EKF then fuses RTK position, dual-antenna heading, wheel odometry and IMU.</p>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Link</th><th>Port</th><th>Antenna</th><th>Purpose</th></tr></thead>
+     <tbody><tr><td>Rear rover RTK</td><td class="nw">55101</td><td>Rear</td><td>Centimetre position</td></tr><tr><td>Front heading</td><td class="nw">55201</td><td>Front</td><td>Heading from the baseline</td></tr><tr><td>Rear SPP fallback</td><td class="nw">55302</td><td>Rear</td><td>Standalone fix when RTK drops</td></tr></tbody>
+    </table></div>
+    <div class="note">The front antenna's frame is yawed −0.5296 rad (−30.3°). The vector from the rear antenna to the front one points at −30.2°, so the frame's x-axis lies along the baseline, which is how a dual-antenna heading is usually expressed.</div>
+    <div class="note">The front ZED is pitched 25° down at 1.573 m, so its optical axis meets flat ground about 3.4 m ahead of the lens, or 4.8 m ahead of <code>base_link</code>. That sits inside its 1.0–11.35 m depth window.</div>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Frames in <code>dv_urdf.xml</code>, metres and radians from <code>base_link</code></h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Frame</th><th>x</th><th>y</th><th>z</th><th>Rotation</th></tr></thead>
+     <tbody>
+      <tr><td>rear_gps_link</td><td class="n">−0.348</td><td class="n">0.434</td><td class="n">1.607</td><td>0</td></tr>
+      <tr><td>front_gps_link</td><td class="n">1.145</td><td class="n">−0.434</td><td class="n">1.607</td><td>yaw −0.530</td></tr>
+      <tr><td>front_zed_link</td><td class="n">1.431</td><td class="n">0.009</td><td class="n">1.573</td><td>pitch 0.436</td></tr>
+      <tr><td>rear_zed_link</td><td class="n">−0.634</td><td class="n">−0.009</td><td class="n">1.573</td><td>pitch 0.436, yaw π</td></tr>
+      <tr><td>imu_link</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td>0</td></tr>
+      <tr><td>front_left/right_tire</td><td class="n">1.650</td><td class="n">±0.457</td><td class="n">0</td><td>revolute about z</td></tr>
+      <tr><td>zed_baselink_front</td><td class="n">1.312</td><td class="n">0</td><td class="n">0</td><td>ground projection</td></tr>
+      <tr><td>zed_baselink_rear</td><td class="n">−0.578</td><td class="n">0</td><td class="n">0</td><td>ground projection</td></tr>
+      <tr><td>front_link / rear_link</td><td class="n">2.489 / −0.300</td><td class="n">0</td><td class="n">0</td><td>body extents</td></tr>
+      <tr><td>left/right_link, vines</td><td class="n">0.500</td><td class="n">±0.457</td><td class="n">0</td><td>row-following references</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="boot">
+ <div class="wrap">
+  <h2>Power-up: controllers first, then n1's ROS master, then everyone joins</h2>
+  <p class="lede">No single script boots the tractor. Each host's systemd starts its own workspace, and n2 and the Orins wait by polling until n1's master answers. The order below comes from the service files and start scripts. The power stage is inferred from the fuse, relay and contactor signals.</p>
+  <figure class="scroll">
+   <svg class="dia" id="bootsvg" viewBox="0 0 1000 470" role="img" aria-label="Boot swimlane: power and ECUs come up, all hosts boot Linux, n1 starts roscore, n2 and the Orins wait for the master and then launch, and the operator logs in"></svg>
+   <figcaption>Order of events, not to time scale. The only fixed delays in the scripts are <code>sleep 8</code> before roscore and <code>sleep 5</code> after it on n1. Everything else is a dependency or a polling loop.</figcaption>
+  </figure>
+  <div class="g2" style="margin-top:14px">
+   <div>
+    <h3>Step by step</h3>
+    <ol style="padding-left:20px;margin:0">
+     <li><b>Power.</b> Key-on energises the TTC580 through Relay8 (power), Relay9 (ignition) and fuses 15, 17 and 28. The VCU reports <code>TTC_OK</code>. The BMS walks its contactor from open to precharge to closed, which brings up the HV bus, and the DC-DC holds the 12 V rail (0–25.5 V feedback).</li>
+     <li><b>Linux.</b> The NUCs boot Ubuntu with ROS Noetic; the Orins boot Jetson Linux. systemd reaches <code>network.target</code>, and the units are <code>WantedBy=multi-user.target</code>.</li>
+     <li><b>n1 master.</b> <code>startscript.service</code> runs <code>/home/n1/start.sh</code>. It reads n1's IP from <code>/etc/hosts</code>, exports <code>ROS_MASTER_URI</code> and <code>ROS_IP</code>, sleeps 8 s, starts <code>roscore</code>, and loops on <code>rostopic list</code> until it answers. It then starts Janus.</li>
+     <li><b>n1 services.</b> <code>system_manager_ws</code>, <code>n1_controller_ws</code> and <code>slam_ws</code> declare <code>Requires=startscript.service</code>. SLAM also waits for <code>/rosout</code>. The HMI stack, MQTT, OTA and the live camera service come up alongside.</li>
+     <li><b>n2 joins.</b> <code>tractor_ws.service</code> resolves n1 and n2 and waits for the master. It mounts n1's shares, then launches the CAN decoder, firmware OTA, GNSS, guardrails, EKF, calibration, survey, TEB, autodrive, copycat and path tracking. Last, it starts <code>rosbag record --split --duration=5m</code>.</li>
+     <li><b>Orins join.</b> Each Orin's <code>startscript.service</code> waits for the master and mounts the NFS shares. It sets clocks with <code>nvpmodel</code> or <code>jetson_clocks</code>, then starts its cameras and models. <code>pcb_support</code> has already fixed the switch errata and MAC addresses.</li>
+     <li><b>Ready.</b> system_manager on n1 shows every host's version and status on the touch LCD. The operator logs in and chooses a task.</li>
+    </ol>
+   </div>
+   <div>
+    <h3>n1's start script</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre id="c1">#!/bin/bash   # /home/n1/start.sh, run by startscript.service
+n1_mt_local=$(grep "n1.mt.local" /etc/hosts | awk '{print $1}')
+export DISPLAY=:0
+sleep 8
+export ROS_MASTER_URI=http://$n1_mt_local:11311
+export ROS_IP=$n1_mt_local
+source /opt/ros/noetic/setup.bash
+roscore &amp;
+sleep 5
+until rostopic list ; do sleep 1; done   # block until the master answers
+sudo -S snap start janus-gateway         # password piped in by the real script (omitted)
+cp -pr /opt/monarch/ota_manager/scripts/ota_restart.sh /home/n1/</pre></div>
+    <h3>n2's CAN interfaces</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre id="c2"># appended to /etc/network/interfaces by n2's install.sh
+auto can1
+iface can1 inet manual
+  pre-up /sbin/ip link set can1 type can bitrate 500000
+  pre-up /sbin/ifconfig can1 txqueuelen 1000
+  up /sbin/ifconfig can1 up
+# can0 is identical apart from: bitrate 250000</pre></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="software">
+ <div class="wrap">
+  <h2>The release bundle is one workspace per host, started by systemd</h2>
+  <p class="lede">Release <code>mos-v2025.01.02.03.19</code> holds monarch-devops, tractor_ws, x1_ws to x4_ws, system_manager_ws, n1_controller_ws, slam_ws and hmi-giles. Each one installs under <code>/opt/monarch/release/&lt;name&gt;/</code>, with a <code>backup/</code> folder alongside for rollback.</p>
+  <h3>From sensor to actuator</h3>
+  <div class="flow">
+   <div class="st"><b>Sense</b>6 RGB + 2 H.264 cameras, 2 ZED, 2 Piksi, wheel, steering and IMU over CAN<div class="r">15 fps RGB · 10 Hz ZED · 100 Hz IMU · 10 Hz GNSS</div></div>
+   <div class="st"><b>Perceive</b>x1–x4: YOLOv7, clarity, PIDNet, ground filter, fusion, clustering, RowRunner, tracking<div class="r">TensorRT on Triton (x1, x2) or native</div></div>
+   <div class="st"><b>Localize</b>n2: EKF (<code>robot_localization</code>) over RTK, heading, wheel odometry, IMU; GRU inertial odometry on x4<div class="r">frames from dv_urdf via TF</div></div>
+   <div class="st"><b>Decide</b>n2: guardrails, geofence, TEB local planner, autodrive, copycat path record and replay, path tracking<div class="r"><code>/planning_manager/status</code> 10 Hz</div></div>
+   <div class="st"><b>Command</b>n2: <code>/control/drive</code> → <code>can_outbound_node</code> → <code>/can/output/*</code> → DBC encode<div class="r">can1 at 500 kbit/s</div></div>
+   <div class="st"><b>Actuate</b>TTC580 VCU and Ecotron TCUs drive the steering valve, inverter, brakes, hitch, PTO and hydraulics<div class="r">limits and safety gates applied here</div></div>
+  </div>
+  <div class="loop">Feedback closes the loop: VCU and TCU frames are decoded back into <code>DriveFeedback</code>, <code>HydraulicsFeedback</code>, <code>ImplementFeedback</code> and <code>/feedback/steer</code>. Path tracking and the EKF consume them, and the bag recorder on n2 keeps all of it in 5-minute files.</div>
+  <h3>Workspaces and what they start</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Host</th><th>Unit</th><th>Workspace</th><th>Starts</th></tr></thead>
+   <tbody>
+    <tr><td>n1</td><td class="nw">startscript.service</td><td>monarch-devops <code>start.sh</code></td><td>roscore, Janus</td></tr>
+    <tr><td>n1</td><td class="nw">system_manager_ws.service</td><td>system_manager_ws</td><td>NUC and system status, version subscribers for n1, n2 and x1–x4, restart manager, remote-access manager</td></tr>
+    <tr><td>n1</td><td class="nw">n1_controller_ws.service</td><td>n1_controller_ws</td><td>Controller launch, <code>controller_test</code>, <code>log_rosout</code></td></tr>
+    <tr><td>n1</td><td class="nw">slam_ws.service</td><td>slam_ws</td><td>OV2SLAM, after <code>/rosout</code> appears</td></tr>
+    <tr><td>n1</td><td>several</td><td>hmi-giles and apps</td><td>hmi_server, smartscreen, Indicator-Engine, live-camera-stream, OTA manager, restart manager, mos-converse, knowledge-base viewer, audio, tractor-migration, can_data_logging, release_manager, fdm</td></tr>
+    <tr><td>n2</td><td class="nw">tractor_ws.service</td><td>tractor_ws</td><td>CAN decoder and outbound node, TTC580 firmware OTA (<code>OTA_580</code>), monarch_ros, system status, GNSS, guardrails, EKF, calibration, survey, TEB, autodrive with implement control, copycat, path tracking, rosbag</td></tr>
+    <tr><td>x1</td><td class="nw">startscript.service</td><td>x1_ws</td><td>Front-left, front-right, driver and front H.264 camera nodes, Triton, clarity, tracking, web video</td></tr>
+    <tr><td>x2</td><td class="nw">startscript.service</td><td>x2_ws</td><td>Rear-left, rear-right, PTO and rear H.264 camera nodes, Triton, CAN roof reboot, clarity, tracking, web video</td></tr>
+    <tr><td>x3</td><td class="nw">startscript.service</td><td>x3_ws</td><td>Front ZED, ground filter, image–cloud fusion, clustering, vehicle guardrails, RowRunner, web video</td></tr>
+    <tr><td>x4</td><td class="nw">startscript.service</td><td>x4_ws</td><td>Rear ZED, PIDNet, multi-object tracking, proximity map, obstacle detection, inertial odometry, local mapper, web video</td></tr>
+   </tbody>
+  </table></div>
+  <h3>ROS topics that cross into the vehicle</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Topic</th><th>Messages</th><th>What it carries</th></tr></thead>
+   <tbody>
+    <tr><td><code>/can/output/drive</code></td><td>GILES01_Command_Drive, DriveCommand</td><td>FNR, gear, traction speed, velocity, front tyre angle, brakes, motion permissions</td></tr>
+    <tr><td><code>/can/output/hydraulics</code></td><td>GILES01_Command_Hydraulic, HydraulicsCommand</td><td>3-point hitch, aux hydraulics, PTO select</td></tr>
+    <tr><td><code>/can/output/implement</code></td><td>GILES01_Command_Implement, ImplementCommand</td><td>Implement rate, actions 1–3, valve, aux 1 and 2</td></tr>
+    <tr><td><code>/can/output/front_implement</code>, <code>/adc_hydraulic</code></td><td>ADC_Command_FrontImplement, ADC_Command_Hydraulic</td><td>Front implement and autonomy-mode hydraulics</td></tr>
+    <tr><td><code>/can/output/accessories</code></td><td>GILES01_Command_Accessory, AccessoriesCommand</td><td>Lights, outlets, compute fans, LED strip</td></tr>
+    <tr><td><code>/can/output/limits</code></td><td>GILES01_CommandLimit, LimitsCommand</td><td>Speed, slew, torque and steering-rate limits; soft shutdown; OTA request</td></tr>
+    <tr><td><code>/can/output/tablet</code>, <code>/hri_commands</code></td><td>TabletCommand, TaskCommand, HRI_commands</td><td>Operator UI and HRI channels (add_zero to add_eight)</td></tr>
+    <tr><td><code>/control/drive</code>, <code>/feedback/steer</code></td><td>Control level</td><td>Planner output and steering feedback</td></tr>
+    <tr><td><code>/planning_manager/status</code></td><td>ros_can_msgs/PlanningManagerStatus</td><td>planner, status (running, paused or error), data, at 10 Hz</td></tr>
+    <tr><td><code>/calibration/stream</code></td><td>calibration/CalibrationStream</td><td>Test name, state, 3 commands and 5 feedbacks with names, at about 10 Hz</td></tr>
+   </tbody>
+  </table></div>
+  <p class="small">The three bags in <code>Bag Files/</code> are HMI calibration recordings from 2022: 40 s, 36 s and 97 s long, with 403, 363 and 968 messages on <code>/calibration/stream</code> (10 Hz). The last two also carry <code>/planning_manager/status</code>.</p>
+ </div>
+</section>
+
+<section class="band" id="control">
+ <div class="wrap">
+  <h2>How a steering command becomes bits on the bus</h2>
+  <p class="lede">Every physical command is packed into a few bits with a fixed scale. A planner's 20° front-tyre angle leaves n2 as the 12-bit signed integer 667 (0x29B), and the VCU decodes it back to 20.01°. Try any signal below, or decode a 29-bit J1939 identifier from the DBCs.</p>
+  <div class="tool">
+   <div>
+    <label for="sig">Signal</label><select id="sig"></select>
+    <label for="val">Physical value</label><input id="val" type="number" step="any">
+    <input id="rng" type="range" aria-label="Physical value slider">
+    <p class="small" id="sigmeta" style="margin-top:8px"></p>
+   </div>
+   <div class="read" aria-live="polite">
+    <div class="small">Raw field value</div>
+    <div class="big" id="raw">—</div>
+    <div class="bits" id="bits"></div>
+    <div id="expl" style="font-size:15px"></div>
+   </div>
+  </div>
+  <div class="tool" style="margin-top:16px">
+   <div>
+    <label for="jid">29-bit CAN identifier (hex)</label><input id="jid" type="text" value="18EF7080" autocomplete="off" spellcheck="false">
+    <div class="pre" id="jpre"></div>
+   </div>
+   <div class="read" aria-live="polite"><div class="small">J1939 fields</div><div class="big" id="jbig">—</div><div id="jout" style="font-size:15px;margin-top:6px"></div></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="safety">
+ <div class="wrap">
+  <h2>Motion is gated by permission bits, interlocks, health checks and limits</h2>
+  <p class="lede">These are the safety-relevant signals the DBC and ROS messages expose. The logic that combines them lives in TTC580 firmware and n2's autodrive, neither of which is in this repo. Read this as the inputs to the gate, not the gate itself.</p>
+  <div class="gates">
+   <div class="gate"><b>Mode and permission</b>Login status, drive mode, allow driving, allow driverless, ADC capable<br><code>GILES01_Command_Drive_Mode_0</code></div>
+   <div class="gate"><b>Cab state</b>Seatbelt, driver occupancy, left and right brake released, joystick touch<br><code>TCU_ID2_Ecotrons_left</code>, <code>VCU_State</code></div>
+   <div class="gate"><b>Takeover and disengage</b>Driver takeover detected; disengage by steering wheel, brake pedal or accelerator<br><code>StateFeedback</code></div>
+   <div class="gate"><b>Steering safety</b>Enable_Safety, safety_enabled, safetycheckfailed, safety valve status, P13 and P14 open and short faults, RequestSafetyShutoff<br><code>TCU_Steering</code>, <code>VCU_Steering</code></div>
+   <div class="gate"><b>Controller health</b>TTC_OK, rolling counters, checksum, TCU faults (communication, overcurrent, shift timeout, position out of range), HV isolation<br><code>VCU_TCU_Command</code>, BMS</div>
+   <div class="gate"><b>Perception and area</b>Guardrails detector, obstacle detection, proximity map, geofence, camera clarity (a soiled lens is itself a fault)<br>x3, x4, n2</div>
+  </div>
+  <div class="ok"><b>Then limits shape every allowed motion</b><span class="ch can">vehicle_velocity_limit_kph</span><span class="ch can">traction_motor_speed_slew_rate</span><span class="ch can">traction_motor_torque_limit</span><span class="ch can">steering_velocity_deg/s</span><span class="ch can">brake_pressure_slew_rate</span><span class="ch can">three_point_velocity_limit</span></div>
+ </div>
+</section>
+
+<section class="band" id="signals">
+ <div class="wrap">
+  <h2>117 sensor signals and 14 actuator groups, mapped to their controllers</h2>
+  <p class="lede">Who reads each sensor, and which topic commands each actuator. Ranges are the DBC field ranges, so a field can be wider than the physical sensor.</p>
+  <h3>Sensors</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Group</th><th>Signals</th><th>Read by</th><th>Form</th><th>Range</th></tr></thead>
+   <tbody id="sens"></tbody>
+  </table></div>
+  <h3>Actuators</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Group</th><th>Command topic</th><th>Messages</th><th>Commands and ranges</th></tr></thead>
+   <tbody id="acts"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="models">
+ <div class="wrap">
+  <h2>Perception runs 18 model files; the core detector dates from July 2023</h2>
+  <p class="lede">Model files found in each Orin's workspace, placed at true time scale. Dates come from file names; the RowRunner date "jun21" is read as June 2021.</p>
+  <div class="tl" id="tl"></div>
+  <div class="scroll" style="margin-top:16px"><table class="stack">
+   <thead><tr><th>GPU</th><th>Model</th><th>File</th><th>What it does</th><th>Upgrade path in the repo's plan</th></tr></thead>
+   <tbody>
+    <tr><td>x1, x2</td><td>YOLOv7 detector</td><td><code>2023_07_yolo_v7_3.trt</code></td><td>Person and vehicle detection on front, driver, rear and PTO cameras</td><td>Distilled student from Alpamayo 2 Super as teacher; no drop-in</td></tr>
+    <tr><td>x1–x4</td><td>Camera clarity</td><td><code>camera_clarity.trt</code> → <code>clearnet_4_5.trt</code></td><td>Flags soiled or blocked lenses</td><td>Keep; no Alpamayo equivalent</td></tr>
+    <tr><td>x1, x2</td><td>SuperPoint, SuperGlue</td><td><code>superpoint_v1.pth</code>, <code>superglue_outdoor.pth</code></td><td>Feature matching for calibration</td><td>Keep</td></tr>
+    <tr><td>x2</td><td>Implement perception</td><td><code>2023_09_ia_inspyrenet_4</code>, <code>2024_02_ia_yolo_v7_5</code>, <code>2025_03_ia_impnet</code>, <code>2025_06_ia_oneshot_*</code></td><td>Detects and recognises the hitched implement on the PTO camera</td><td>Alpamayo 2 Super-distilled implement model</td></tr>
+    <tr><td>x3</td><td>RowRunner</td><td><code>model_shiva_jun21.trt</code></td><td>Vine-row path inference</td><td>Alpamayo 1.5 for reasoning, or a distilled row student</td></tr>
+    <tr><td>x3</td><td>Guardrails, fusion</td><td>yolov7; fusion file not visible</td><td>Guardrail detector; front image and point-cloud fusion</td><td>Distilled detector</td></tr>
+    <tr><td>x4</td><td>PIDNet segmentation</td><td><code>2024.08.30.V.PID.V1.2.trt</code> (+ .pt, older V1.1)</td><td>Rear scene segmentation in the vineyard</td><td>Distilled segmentation student</td></tr>
+    <tr><td>x4</td><td>GRU inertial odometry</td><td><code>VAT_1000_wheel_odom_IMU_ws_300.pth</code>, <code>GRU.trt</code>, <code>GRU.onnx</code></td><td>Pose from IMU and wheel odometry</td><td>Keep; Alpamayo is not an odometry model</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band" id="sim">
+ <div class="wrap">
+  <h2>A digital twin in Isaac Sim reuses the tractor model and four cameras</h2>
+  <div class="g2" style="align-items:start">
+   <figure><img src="img/isaac-sim.jpg" alt="Isaac Sim 6.0 viewport showing a vineyard field, the stage tree with WizardVehicle1 and the Monarch tractor mesh, and four vehicle camera views" width="1600" height="708" style="width:100%;height:auto;border-radius:8px;display:block"><figcaption>Frame from the July 2026 screen recording. The RTX real-time renderer runs at 16.85 FPS, 1280×720, on an RTX PRO 6000 Blackwell.</figcaption></figure>
+   <div>
+    <p>The repo carries the tractor as a USD asset in four iterations (FinalModel v4, v5, v7 and v10, about 7.4 MB each, with normal-map textures). It also carries a world scene, WorldFinalModel v5 (68 MB, 66 files): <code>environmenttest3.usd</code> with vine rows on soil and an Omniverse fieldstone material.</p>
+    <p>In the stage, the tractor mesh rides on a PhysX "Wizard" vehicle (<code>WizardVehicle1</code>) with four wheel references, a chassis collider and a <code>Cameras</code> group. The group holds owlFront, owlLeft, owlRight and owlRear, which mirror the real front, side and rear camera layout.</p>
+    <p>For ROS, <code>test_urdf.launch</code> loads <code>dv_urdf.xml</code> through xacro into <code>robot_state_publisher</code> and RViz. The URDF files in release folders v2025.01.01.20.02 and v2025.01.02.03.19 are byte-identical. Two older variants (<code>beta_urdf</code>, <code>beta2_urdf</code>) show the history: Piksi IMU frames, and a 1.892 m front-tyre position against today's 1.65 m.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="roadmap">
+ <div class="wrap">
+  <h2>Next: ROS 2, newer models, and a world model above the safety stack</h2>
+  <div class="g3">
+   <div class="card"><div class="ct"><b>ROS 1 → ROS 2</b></div><dl><dt>Why</dt><dd>Noetic is end-of-life; the 192-node graph relies on one master on n1</dd><dt>Affects</dt><dd>roscore, start scripts that poll for the master, TCPROS topics, rosbag, the CAN bridge</dd><dt>Keep</dt><dd>DBC encoding, systemd layout, host roles</dd></dl></div>
+   <div class="card"><div class="ct"><b>Model upgrade</b></div><dl><dt>Step 1</dt><dd>Alpamayo 2 Super as a teacher for person and vehicle, guardrails, implement and segmentation students; validate offline, then deploy on TensorRT</dd><dt>Step 2</dt><dd>Prototype Alpamayo 1.5 on recorded camera and ego-motion data for reasoning and trajectory proposals</dd><dt>Step 3</dt><dd>Keep camera clarity, feature matching and GRU odometry</dd></dl></div>
+   <div class="card"><div class="ct"><b>World models</b></div><dl><dt>Layers</dt><dd>1 safety-critical state estimation, 2 explicit spatial world, 3 JEPA-like predictive dynamics, 4 planner, 5 low-level control</dd><dt>Phases</dt><dd>Keep the stack, build the digital twin, train video representations, add action conditioning, shadow-mode planner, restricted closed loop</dd></dl></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="gaps">
+ <div class="wrap">
+  <h2>What the repo doesn't settle, and what to fix first</h2>
+  <div class="g2">
+   <div>
+    <h3>Discrepancies and unknowns</h3>
+    <ul style="padding-left:20px;margin:0">
+     <li>The overview notes name a TTC 550 and an Ecotron ET22377. The DBC files name HY_TTC580 and two Ecotron ET3206A units, and this page follows the DBCs.</li>
+     <li>The notes say "two microcontrollers". The CAN traffic shows the TTC580, two Ecotron TCUs, a TTC32 and further nodes (BMS, mVEC, IX3212, loader, steering).</li>
+     <li>The install scripts for n2 and the Orins still install ROS Melodic and JetPack 4.5, with CUDA arch 7.2 (Jetson Xavier) in the x5 script. The running system is Noetic on Orin NX. The scripts predate the hardware.</li>
+     <li>x5 and x6 (.107, .108) have install scripts, including a FastMOT "Shadow" person follower, but no workspace in the active release.</li>
+     <li>The See3CAM_CU20 stock modes don't include the runtime 1920×1536 at 15 fps. The cameras may run custom firmware or be a related variant.</li>
+     <li>The URDF tyre-joint limits are written as ±60, but URDF limits are radians. ±1.047 matches the ±61.44° steering field.</li>
+     <li>In n2's <code>install.sh</code>, the can0 block has lost its opening <code>echo "auto can0</code> line, so as written it would not configure can0.</li>
+     <li>Still unknown: NUC SKU and RAM, Orin memory SKU, ZED model, which ECUs sit on can0, physical harness pinouts, and the RGB camera mounting poses.</li>
+    </ul>
+   </div>
+   <div>
+    <h3>Security notes</h3>
+    <ul style="padding-left:20px;margin:0">
+     <li>One sudo password is hard-coded across the devops scripts and <code>start.sh</code>, is written into service <code>.env</code> files, and is shared by the hosts and the router. The router login also sits in clear text in <code>OpenTractor.docx</code>. Rotate them and move them to a secret store. This page reproduces none of them.</li>
+     <li>MySQL listens on 0.0.0.0, and the <code>monarch</code> user has ALL PRIVILEGES from any host.</li>
+     <li>NFS exports are <code>rw,no_root_squash</code>. Mosquitto's 1883 and 9001 listeners are added without authentication, and Janus has its admin HTTP API enabled. The TURN relay credentials sit in the install script.</li>
+     <li>The main workspace units use <code>Restart=no</code>. If roscore dies, nothing restarts it, and only systemd_manager has <code>Restart=always</code>. Start-up order relies on <code>sleep</code> and polling rather than systemd dependencies across hosts.</li>
+    </ul>
+   </div>
+  </div>
+ </div>
+</section>
+
+<footer class="band foot" id="sources">
+ <div class="wrap">
+  <h2>Sources</h2>
+  <ul class="src">
+   <li><code>OpenTractor.docx</code>: system description and the Codex ROS 1 investigation (release, rates, voxels)</li>
+   <li><code>Open_Tractor_Microcontrollers_Clean_Formatted.docx</code>: TTC580 and Ecotron DBC signals</li>
+   <li><code>Tractor_Sensor_Specs_Report_Clean_Formatted.docx</code>: 117 signals in 15 groups</li>
+   <li><code>Tractor_Actuator_Specs_Clean_Formatted.docx</code>: 14 command groups</li>
+   <li><code>Linux Boot Workflow.docx</code>: host topology and boot flow</li>
+   <li><code>OpenTractor ROSMasterInfo.docx</code>: n1's running services and the rosmaster process</li>
+   <li><code>Open Tractor Presentation Final.pptx</code>: goals, enclosures, sensors, models</li>
+   <li><code>Tractor_AI_Models_Report_Redesigned.docx</code>, <code>AI_Models_With_Alpamayo.docx</code>, <code>World Models.docx</code></li>
+   <li><code>MonarchScripts/</code>: systemd units, <code>start.sh</code>, install scripts for n1, n2 and x1–x6, pcb_support</li>
+   <li><code>extracted_urdf_files.zip</code>, <code>USDfiles/</code>, <code>Bag Files/</code>, the screen recording</li>
+   <li><code>tractor_connections_visual_full.png</code>, the enclosure photos, the n2 <code>/etc/hosts</code> screenshot</li>
+   <li><code>OpenTractor_Tailscale_install-1.pdf</code></li>
+   <li><a href="https://www.ttcontrol.com/sites/default/files/documents/TTControl-HY-TTC_580-Datasheet.pdf">TTControl HY-TTC 580 datasheet</a> and <a href="https://www2.hydac.com/_de-en/products/control-technology-connectivity/mobile-controller-displays-connectivity/controller/hy-ttc-580.html">HYDAC product page</a></li>
+   <li><a href="https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/">NVIDIA Jetson Orin</a>, <a href="https://support.swiftnav.com/support/solutions/articles/44001850753-piksi-multi-specification">Piksi Multi spec</a>, <a href="https://www.e-consystems.com/wide-temperature-range-hdr-usb-cameraboard.asp">See3CAM_CU20</a></li>
+  </ul>
+  <p class="small" style="color:#bfe0e8;margin-top:14px">Prepared December 2026 from the OpenTractor working folder. The CAN topology is reconstructed from software files and is not a verified wiring harness.</p>
+ </div>
+</footer>
+
+<script>
+{
+/* ---------- plan view ---------- */
+const BUS={eth:'Ethernet',usb:'USB 3',can:'CAN',gnss:'GNSS',ros:'ROS'};
+const C=[
+ {id:'fenc',n:'Front enclosure',t:'enc',x0:1.30,x1:1.52,tag:'Front · n1 · x1 · x3',k:'Canopy enclosure, front',p:'Holds n1 (Intel NUC: ROS master and HMI host), the router with Wi-Fi and 4G LTE, the front ZED and the two front side cameras. x1 and x3 are placed here by inference, since they own the front cameras over short USB 3 cables.',d:[['Compute','n1 · x1 · x3 (x1, x3 inferred)'],['Ports','2× USB 3.0, HDMI, circular harness connector, Deutsch DT, M12 (photo below)'],['Display','HDMI + USB to the touch LCD (inferred from the panel)'],['Link','Ethernet trunk to the rear enclosure']],b:['eth','usb']},
+ {id:'renc',n:'Rear enclosure',t:'enc',x0:-0.76,x1:-0.54,tag:'Rear · n2 · x2 · x4',k:'Canopy enclosure, rear',p:'Holds n2 (Intel NUC: autonomy and CAN host), a carrier PCB with Orin modules (x2 and x4 by inference), the rear ZED and the two rear side cameras. The CAN harness to the chassis controllers leaves from here.',d:[['Compute','n2 · x2 · x4 (x2, x4 inferred)'],['Carrier PCB','On-board Ethernet switch, set up at boot by pcb_support.py (errata, MAC)'],['Links','Ethernet trunk forward; CAN to the TTC580 and Ecotron TCUs']],b:['eth','usb','can']},
+ {id:'zedf',n:'Front ZED',t:'cam',x:1.431,y:0.009,h:0,f:50,r:0.9,lab:[2.56,0.02,'start'],k:'Stereo depth camera → x3',p:'Stereolabs ZED-family stereo camera on x3 over USB 3. Pitched 25° down, its optical axis meets the ground about 3.4 m ahead of the lens.',d:[['Pose','x 1.431 · y 0.009 · z 1.573 m, pitch 0.4363 rad'],['Rates','IMU 100 Hz · image 10 Hz · cloud 10 Hz'],['Filtering','resolution ×0.70, voxel ≤ 5 cm, depth 1.0–11.35 m'],['Feeds','ground filter (1 cm), image–cloud fusion (2.5 cm), clustering, guardrails, RowRunner']],b:['usb']},
+ {id:'zedr',n:'Rear ZED',t:'cam',x:-0.634,y:-0.009,h:180,f:50,r:0.65,lab:[-1.33,0.12,'end'],k:'Stereo depth camera → x4',p:'The rear ZED on x4 looks back over the hitch and implement.',d:[['Pose','x −0.634 · y −0.009 · z 1.573 m, yaw 180°, pitch 25°'],['Rates','100 / 10 / 10 Hz (IMU / image / cloud)'],['Depth','0.25–10.25 m; point-cloud publisher off in this release'],['Feeds','PIDNet segmentation, tracking, proximity map, obstacle detection, local mapper, GRU odometry']],b:['usb']},
+ {id:'fl',n:'Front-left camera',t:'cam',x:1.41,y:0.68,h:90,f:35,r:0.42,lab:[1.52,1.30,'middle'],k:'RGB camera → x1',p:'e-con See3CAM_CU20 (AR0230AT HDR sensor) on x1, facing left from the front enclosure.',d:[['Runtime','1920×1536 at 15 fps: 2.95 MP a frame, 44.2 MP/s'],['Vendor spec','1928×1088 active, 3.0 µm pixels, 96 dB HDR, USB 3.1'],['Models','YOLOv7 person and vehicle, camera clarity'],['Pose','schematic']],b:['usb']},
+ {id:'fr',n:'Front-right camera',t:'cam',x:1.41,y:-0.68,h:-90,f:35,r:0.42,lab:[1.52,-1.30,'middle'],k:'RGB camera → x1',p:'The right-facing twin of the front-left camera, also on x1.',d:[['Runtime','1920×1536 at 15 fps'],['Models','YOLOv7 person and vehicle, camera clarity'],['Pose','schematic']],b:['usb']},
+ {id:'rl',n:'Rear-left camera',t:'cam',x:-0.65,y:0.68,h:90,f:35,r:0.42,lab:[-0.65,1.30,'middle'],k:'RGB camera → x2',p:'See3CAM_CU20 on x2, facing left from the rear enclosure wing (marker 1 in the photo).',d:[['Runtime','1920×1536 at 15 fps'],['Models','YOLOv7, camera clarity, tracking'],['Pose','schematic']],b:['usb']},
+ {id:'rr',n:'Rear-right camera',t:'cam',x:-0.65,y:-0.68,h:-90,f:35,r:0.42,lab:[-0.65,-1.30,'middle'],k:'RGB camera → x2',p:'See3CAM_CU20 on x2, facing right from the rear enclosure wing (marker 2 in the photo).',d:[['Runtime','1920×1536 at 15 fps'],['Models','YOLOv7, camera clarity, tracking'],['Pose','schematic']],b:['usb']},
+ {id:'pto',n:'PTO camera',t:'cam',x:-0.72,y:0,h:180,f:16,r:0.5,lab:[-1.30,-0.26,'end'],k:'RGB camera → x2',p:'Looks down at the PTO shaft and 3-point hitch, so x2 can tell which implement is attached and where it is.',d:[['Models','implement YOLO (2024_02), InSPyReNet saliency, one-shot featurizer, comparator and memory encoder (2025_06)'],['Also','YOLOv7 and camera clarity'],['Pose','schematic']],b:['usb']},
+ {id:'drv',n:'Driver camera',t:'cam',x:1.28,y:0,h:180,f:28,r:0.45,lab:[0.15,-1.30,'middle'],k:'RGB camera → x1',p:'Watches the operator area for presence and detections. Its mounting is not documented, so it is drawn at the front enclosure looking back.',d:[['Models','YOLOv7 on the driver stream'],['Pose','not documented']],b:['usb']},
+ {id:'gr',n:'GNSS rear',t:'gps',x:-0.348,y:0.434,lab:[0.25,1.30,'middle'],k:'Swift Piksi Multi · rear antenna',p:'The RTK rover. n2 reads it over Ethernet with ethz_piksi_ros.',d:[['Pose','x −0.348 · y 0.434 · z 1.607 m'],['Links','TCP 55101 RTK rover · TCP 55302 SPP fallback'],['Vendor spec','cm-class RTK; GPS, GLONASS, Galileo, BeiDou, SBAS; 10 Hz position, 20 Hz raw, 100 Hz IMU']],b:['gnss','eth']},
+ {id:'gf',n:'GNSS front',t:'gps',x:1.145,y:-0.434,lab:[0.85,-1.30,'middle'],k:'Swift Piksi Multi · front antenna',p:'The heading antenna. With the rear antenna it forms a 1.73 m baseline, and the URDF yaws this frame −30.3° so that its x-axis lies along that baseline.',d:[['Pose','x 1.145 · y −0.434 · z 1.607 m, yaw −0.5296 rad'],['Link','TCP 55201 heading']],b:['gnss','eth']},
+ {id:'wf',n:'Steered front wheels',t:'wf',k:'Steering → TTC580',p:'Steered by the TTC580 through the steering controller. The command is the front tyre angle, not the steering-wheel angle.',d:[['Command','±61.44°, 12-bit signed, 0.03° per bit, rate-limited by steering_velocity_degrees_per_second'],['Sensors','P13 and P14 angle (0–8191 mV), left and right primary and redundant axle sensors, with open and short diagnostics'],['URDF','revolute joints at x 1.65, y ±0.457 m']],b:['can']},
+ {id:'wr',n:'Driven rear wheels',t:'wr',k:'Traction → VCU and TCUs',p:'Driven by the electric traction motor. Speed and brakes are commanded through GILES01_Command_Drive.',d:[['Traction','0–16383 rpm command and feedback; torque −256 to 255.5 Nm'],['Wheel speed','left (TCU_ID2), right (TCU_ID1): 0–409.5 rpm at 0.1 rpm per bit'],['Brakes','LH and RH 0–100 % command; 0–51 bar feedback'],['Frame','base_link (0, 0, 0) sits here, likely the rear-axle centre']],b:['can']},
+ {id:'lcd',n:'Touch LCD',t:'lcd',x:0.60,y:-0.21,k:'Operator panel on n1',p:'The operator’s control panel for login and settings. It runs the smartscreen app on DISPLAY :0, backed by hmi_server, nginx and the monarch_hmi MySQL database.',d:[['Link','HDMI + USB to n1 (inferred)'],['Pose','schematic']],b:['eth']}
+];
+const svg=document.getElementById('plansvg'),box=document.getElementById('planbox'),det=document.getElementById('detail'),parts=document.getElementById('parts');
+let sel='fenc',lastW=0;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+parts.innerHTML=C.map((c,i)=>`<button type="button" data-id="${c.id}" aria-pressed="false"><b>${i+1}</b>${esc(c.n)}</button>`).join('');
+function show(id){
+ sel=id;const c=C.find(o=>o.id===id);
+ det.innerHTML=`<h3>${esc(c.n)}</h3><div class="k">${esc(c.k)}</div><p style="font-size:15.5px">${esc(c.p)}</p><dl>${c.d.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="chips">${c.b.map(b=>`<span class="ch ${b}">${BUS[b]}</span>`).join('')}</div>`;
+ for(const b of parts.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.id===id);
+ for(const g of svg.querySelectorAll('.it'))g.classList.toggle('sel',g.dataset.id===id);
+ drawExtras();
+}
+let T,K,V,H0,W0;
+const R=a=>a*Math.PI/180;
+function pts(arr){return arr.map(p=>T(p[0],p[1]).map(v=>v.toFixed(1)).join(',')).join(' ')}
+function rect(x0,x1,y0,y1){return pts([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}
+function wedge(c){const [ax,ay]=T(c.x,c.y);const p1=T(c.x+c.r*Math.cos(R(c.h-c.f)),c.y+c.r*Math.sin(R(c.h-c.f)));const p2=T(c.x+c.r*Math.cos(R(c.h+c.f)),c.y+c.r*Math.sin(R(c.h+c.f)));return `M${ax.toFixed(1)} ${ay.toFixed(1)}L${p1[0].toFixed(1)} ${p1[1].toFixed(1)}A${(c.r*K).toFixed(1)} ${(c.r*K).toFixed(1)} 0 0 0 ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}Z`}
+function tip(c){return c.t==='cam'?[c.x+c.r*Math.cos(R(c.h)),c.y+c.r*Math.sin(R(c.h))]:[c.x,c.y]}
+function draw(){
+ const W=box.clientWidth;if(!W||W===lastW)return;lastW=W;
+ V=W<600;const X0=-1.8,X1=3.1,Y=1.42,cx=(X0+X1)/2;
+ let H;
+ if(!V){K=Math.min((W-16)/(X1-X0),178);H=Math.round(2*Y*K+16)}else{K=(W-16)/(2*Y);H=Math.round((X1-X0)*K+16)}
+ W0=W;H0=H;
+ T=V?(x,y)=>[W/2-y*K,H/2-(x-cx)*K]:(x,y)=>[W/2+(x-cx)*K,H/2-y*K];
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
+ let s=`<rect width="${W}" height="${H}" fill="var(--soil)"/>`;
+ for(const side of[1,-1]){
+  const a=T(X0,side*1.04),b=T(X1,side*1.04);
+  s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--vine)" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="2 5"/>`;
+  for(let x=X0+0.12;x<X1;x+=0.34){
+   for(const [dx,dy,r] of [[0,0,.075],[.06,.045,.055],[-.055,-.035,.05],[.03,-.05,.045]]){const p=T(x+dx,side*1.04+dy);s+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${(r*K).toFixed(1)}" fill="var(--vine)" fill-opacity=".8"/>`}
+  }
+ }
+ const it=(c,inner)=>`<g class="it" data-id="${c.id}" tabindex="0" role="button" aria-label="${esc(c.n)}">${inner}</g>`;
+ const g=id=>C.find(o=>o.id===id);
+ // wheels
+ const tire=(x0,x1,y0,y1)=>`<polygon class="o" points="${rect(x0,x1,y0,y1)}" fill="var(--tire)" stroke="var(--tire)" stroke-width="1"/>`;
+ s+=it(g('wr'),tire(-0.39,0.39,0.43,0.69)+tire(-0.39,0.39,-0.69,-0.43));
+ s+=it(g('wf'),tire(1.39,1.91,0.37,0.545)+tire(1.39,1.91,-0.545,-0.37));
+ // hitch + body
+ s+=`<polyline points="${pts([[-0.45,0.2],[-0.74,0.11],[-0.74,-0.11],[-0.45,-0.2]])}" fill="none" stroke="var(--ink)" stroke-width="2"/><polygon points="${rect(-0.62,-0.45,-0.03,0.03)}" fill="var(--ink)"/>`;
+ s+=`<polygon points="${pts([[-0.45,-0.30],[0.95,-0.30],[1.0,-0.26],[2.40,-0.26],[2.49,-0.18],[2.49,0.18],[2.40,0.26],[1.0,0.26],[0.95,0.30],[-0.45,0.30]])}" fill="var(--body)" stroke="var(--ink)" stroke-width="1.3"/>`;
+ s+=`<polygon points="${rect(0.16,0.52,-0.19,0.19)}" fill="var(--panel)" stroke="var(--mute)" stroke-width="1"/>`;
+ const sw=T(0.74,0);s+=`<circle cx="${sw[0]}" cy="${sw[1]}" r="${(0.12*K).toFixed(1)}" fill="none" stroke="var(--mute)" stroke-width="2"/>`;
+ for(let x=1.15;x<2.4;x+=0.12)s+=`<line x1="${T(x,-0.2)[0]}" y1="${T(x,-0.2)[1]}" x2="${T(x,0.2)[0]}" y2="${T(x,0.2)[1]}" stroke="var(--line)" stroke-width="1"/>`;
+ // camera wedges
+ for(const c of C.filter(o=>o.t==='cam'))s+=it(c,`<path class="o w" d="${wedge(c)}" fill="var(--usb)" fill-opacity="${c.id==='pto'||c.id==='drv'?.26:.15}" stroke="var(--usb)" stroke-width="1.4"/>`);
+ // canopy
+ s+=`<polygon points="${rect(-0.80,1.56,-0.74,0.74)}" fill="var(--teal)" fill-opacity=".07" stroke="var(--teal)" stroke-width="1.6" stroke-dasharray="7 5"/>`;
+ // ethernet trunk
+ const ta=T(-0.54,0.64),tb=T(1.30,0.64);s+=`<line x1="${ta[0]}" y1="${ta[1]}" x2="${tb[0]}" y2="${tb[1]}" stroke="var(--eth)" stroke-width="3.5" stroke-linecap="round"/>`;
+ // enclosures
+ for(const c of C.filter(o=>o.t==='enc')){
+  const xm=(c.x0+c.x1)/2,[w1,w2]=c.tag.split(' · n'),tx=(y,t)=>{const m=T(xm,y);const rot=V?'':` transform="rotate(-90 ${m[0].toFixed(1)} ${m[1].toFixed(1)})"`;return `<text x="${m[0].toFixed(1)}" y="${m[1].toFixed(1)}" text-anchor="middle" dominant-baseline="central" style="fill:#fff;stroke:none;font-size:${V?12.5:13.5}px"${rot}>${esc(t)}</text>`};
+  s+=it(c,`<polygon class="o" points="${rect(c.x0,c.x1,-0.70,0.70)}" fill="var(--band)" stroke="var(--band)" stroke-width="1"/>`+tx(0.36,w1)+tx(-0.36,'n'+w2));
+ }
+ // cam dots
+ for(const c of C.filter(o=>o.t==='cam')){const p=T(c.x,c.y);s+=`<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="var(--usb)" stroke="var(--bg)" stroke-width="1.5" pointer-events="none"/>`}
+ // lcd
+ const L=g('lcd');s+=it(L,`<polygon class="o" points="${rect(L.x-0.04,L.x+0.04,L.y-0.08,L.y+0.08)}" fill="var(--band)" stroke="var(--band)"/>`);
+ // gps
+ for(const c of C.filter(o=>o.t==='gps')){const p=T(c.x,c.y);s+=it(c,`<circle class="o" cx="${p[0]}" cy="${p[1]}" r="${Math.max(7,0.075*K).toFixed(1)}" fill="var(--gnss)" stroke="var(--bg)" stroke-width="2"/><circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--bg)"/>`)}
+ // base_link axes
+ const o=T(0,0),ax=T(0.32,0),ay=T(0,0.32);
+ s+=`<g stroke="var(--can)" stroke-width="2"><line x1="${o[0]}" y1="${o[1]}" x2="${ax[0]}" y2="${ax[1]}"/></g><g stroke="var(--usb)" stroke-width="2"><line x1="${o[0]}" y1="${o[1]}" x2="${ay[0]}" y2="${ay[1]}"/></g><circle cx="${o[0]}" cy="${o[1]}" r="3.5" fill="var(--ink)"/>`;
+ s+=`<g id="extras"></g>`;
+ // labels or badges
+ if(!V){
+  const lab=(x,y,a,t)=>{const p=T(x,y);return `<text x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" text-anchor="${a}" dominant-baseline="central" pointer-events="none">${esc(t)}</text>`};
+  for(const c of C.filter(o=>o.lab)){
+   const [tx,ty]=tip(c),a=T(tx,ty),b=T(c.lab[0],c.lab[1]);
+   const dx=a[0]-b[0],dy=a[1]-b[1],d=Math.hypot(dx,dy);
+   if(d>26){const e=[b[0]+dx/d*(c.lab[2]==='middle'?11:6),b[1]+dy/d*(c.lab[2]==='middle'?11:6)];s+=`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${e[0].toFixed(1)}" y2="${e[1].toFixed(1)}" stroke="var(--mute)" stroke-width="1" pointer-events="none"/>`}
+   s+=lab(c.lab[0],c.lab[1],c.lab[2],c.n.replace(' camera',' cam'));
+  }
+  s+=lab(0.85,0.54,'middle','Ethernet trunk');
+  s+=lab(-0.05,-0.20,'end','base_link');
+ }else{
+  C.forEach((c,i)=>{let q;
+   if(c.t==='enc')q=[c.x0-0.02,0.56];else if(c.t==='wf')q=[1.65,0.62];else if(c.t==='wr')q=[0,0.82];else if(c.t==='lcd')q=[c.x,c.y-0.16];else if(c.id==='pto')q=[-1.12,-0.42];else if(c.id==='zedr')q=[-1.30,0.22];else q=tip(c);
+   const p=T(q[0],q[1]);s+=`<g pointer-events="none"><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="var(--ink)" stroke="var(--soil)" stroke-width="2"/><text x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" text-anchor="middle" dominant-baseline="central" style="fill:var(--bg);stroke:none;font-size:12px">${i+1}</text></g>`});
+ }
+ svg.innerHTML=s;
+ for(const gg of svg.querySelectorAll('.it'))gg.classList.toggle('sel',gg.dataset.id===sel);
+ drawExtras();
+}
+function drawExtras(){
+ const ex=svg.querySelector('#extras');if(!ex||!T)return;
+ let s='';
+ if(sel==='gr'||sel==='gf'){const a=T(-0.348,0.434),b=T(1.145,-0.434),m=T(0.40,0.0);s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--gnss)" stroke-width="2.5" stroke-dasharray="6 4"/><text x="${m[0]}" y="${m[1]}" text-anchor="middle" dominant-baseline="central" style="font-size:13.5px">1.73 m baseline</text>`}
+ ex.innerHTML=s;
+}
+svg.addEventListener('click',e=>{const g=e.target.closest('.it');if(g)show(g.dataset.id)});
+svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('.it');if(g){e.preventDefault();show(g.dataset.id)}}});
+parts.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.id)});
+const roPlan=new ResizeObserver(()=>draw());roPlan.observe(box);
+draw();show(sel);
+
+/* ---------- compute cards ---------- */
+const HOSTS=[
+ ['n1','Intel NUC · Core i5','n1.mt.local',false,[['Role','ROS master, HMI and services hub, NFS and MQTT server'],['Where','Front enclosure, with the touch LCD attached'],['OS','Ubuntu 20.04 · ROS 1 Noetic'],['Starts','startscript.service → /home/n1/start.sh → roscore; then system_manager_ws, n1_controller_ws, slam_ws'],['Also runs','hmi_server, smartscreen, Indicator-Engine, live camera stream, OTA and restart managers, mos-converse, knowledge-base viewer, MySQL, nginx, Mosquitto, Redis, Janus, NFS, Tailscale, Ansible']]],
+ ['n2','Intel NUC · Core i5','n2.mt.local',false,[['Role','Vehicle control: localization, planning, CAN bridge, data recorder'],['Where','Rear enclosure, CAN harness to the chassis'],['Interfaces','can1 500 kbit/s, can0 250 kbit/s (SocketCAN); in the dialout group for serial'],['Starts','tractor_ws.service → /opt/monarch/release/tractor_ws/start.sh'],['Runs','CAN decoder and outbound node, TTC580 firmware OTA, Piksi GNSS, guardrails, EKF, TEB, autodrive, copycat, path tracking, rosbag in 5-minute splits, disk monitor']]],
+ ['x1','Jetson Orin NX','x1.mt.local',true,[['Role','Front RGB vision'],['Cameras','Front-left, front-right, driver, front H.264'],['Runs','Camera nodes, Triton, YOLOv7, camera clarity, tracking, SuperPoint/SuperGlue, web_video_server'],['CAN','500 kbit/s in software']]],
+ ['x2','Jetson Orin NX','x2.mt.local',true,[['Role','Rear and PTO vision, implement awareness'],['Cameras','Rear-left, rear-right, PTO, rear H.264'],['Runs','Triton, YOLOv7, clarity, implement perception, tracking, CAN roof reboot, web_video_server'],['CAN','500 kbit/s in software']]],
+ ['x3','Jetson Orin NX','x3.mt.local',true,[['Role','Front 3D perception and row following'],['Camera','Front ZED'],['Runs','ZED publisher, ground filter, image–cloud fusion, clustering, vehicle guardrails, RowRunner, clarity, web_video_server'],['Extra share','/opt/monarch/data_collection (x3 only)'],['CAN','250 kbit/s in software']]],
+ ['x4','Jetson Orin NX','x4.mt.local',true,[['Role','Rear 3D perception, mapping and odometry'],['Camera','Rear ZED'],['Runs','PIDNet segmentation, multi-object tracking, proximity map, obstacle detection, GRU inertial odometry, local mapper, clarity, web_video_server'],['CAN','250 kbit/s in software']]]
+];
+document.getElementById('hosts').innerHTML=HOSTS.map(h=>`<div class="card${h[3]?' orin':''}"><div class="ct"><b>${h[0]}</b><span>${esc(h[1])} · <span class="mono" style="color:inherit">${esc(h[2])}</span></span></div><dl>${h[4].map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl></div>`).join('');
+
+/* ---------- network rows ---------- */
+const NET=[
+ ['Router','gateway','Front enclosure','Gateway with Wi-Fi and 4G LTE uplink; Ansible manages it over SSH',[['eth','WAN: LTE / Wi-Fi'],['eth','Tailscale and TURN reach out through it']],true],
+ ['n1','static IP','Front · NUC','ROS master, HMI, services',[['ros','hosts master :11311'],['pwr','MQTT broker :1883 / :9001'],['eth','NFS server → x1–x4, n2'],['eth','Ansible → all hosts']]],
+ ['n2','static IP','Rear · NUC','Vehicle control and CAN',[['ros','→ n1:11311'],['eth','mounts n1:/opt/monarch/debug'],['gnss','TCP 55101 / 55201 / 55302 ← Piksi'],['pwr','status → n1 MQTT']]],
+ ['x1','static IP','Front · Orin NX','Front RGB vision',[['ros','→ n1:11311'],['eth','mounts data, videos, debug, xavier_logs'],['pwr','status → n1 MQTT']]],
+ ['x2','static IP','Rear · Orin NX','Rear and PTO vision',[['ros','→ n1:11311'],['eth','mounts data, videos, debug, xavier_logs'],['pwr','status → n1 MQTT']]],
+ ['x3','static IP','Front · Orin NX','Front stereo and rows',[['ros','→ n1:11311'],['eth','mounts + data_collection'],['pwr','status → n1 MQTT']]],
+ ['x4','static IP','Rear · Orin NX','Rear stereo and mapping',[['ros','→ n1:11311'],['eth','mounts data, videos, debug, xavier_logs'],['pwr','status → n1 MQTT']]],
+ ['Piksi front + rear','LAN, IP not in repo','Canopy','GNSS receivers, RTK and heading',[['gnss','TCP streams → n2']]],
+ ['radio','static IP','Not documented','Listed in /etc/hosts; role not documented',[['eth','possible RTK-correction or telemetry link']]]
+];
+document.getElementById('net').innerHTML=NET.map(r=>`<div class="nr${r[5]?' up':''}"><div><b>${esc(r[0])}</b><span class="ip">${esc(r[1])}</span></div><div><div>${esc(r[3])}</div><div class="small">${esc(r[2])}</div></div><div class="cs">${r[4].map(c=>`<span class="ch ${c[0]}">${esc(c[1])}</span>`).join('')}</div></div>`).join('');
+
+/* ---------- usb map + bandwidth ---------- */
+const USB=[
+ ['x1','Front RGB',[['Front-left','1920×1536 · 15 fps'],['Front-right','1920×1536 · 15 fps'],['Driver','1920×1536 · 15 fps'],['Front H.264','compressed stream']],'YOLOv7, clarity, tracking → detections and tracks'],
+ ['x2','Rear + PTO RGB',[['Rear-left','1920×1536 · 15 fps'],['Rear-right','1920×1536 · 15 fps'],['PTO','1920×1536 · 15 fps'],['Rear H.264','compressed stream']],'YOLOv7, implement perception → detections, implement state'],
+ ['x3','Front stereo',[['Front ZED','image 10 Hz · cloud 10 Hz · IMU 100 Hz']],'Ground filter, fusion, clustering, guardrails, RowRunner → obstacles, rows'],
+ ['x4','Rear stereo',[['Rear ZED','image 10 Hz · IMU 100 Hz · cloud off']],'PIDNet, tracking, proximity map, local mapper, GRU odometry → segments, map, odometry']
+];
+document.getElementById('usbmap').innerHTML=USB.map(u=>`<div class="usbg"><div class="cams">${u[2].map(c=>`<div class="cam">${esc(c[0])}<span>${esc(c[1])}</span></div>`).join('')}</div><div class="arr" aria-hidden="true"></div><div class="orin"><b>${u[0]}</b> <span class="small">${esc(u[1])}</span><p>${esc(u[3])}</p></div></div>`).join('');
+const px=1920*1536*15,gb=px*16/1e9;
+const BW=[['One RGB camera, raw UYVY',gb,''],['Three raw cameras on x1 or x2',3*gb,''],['All six RGB cameras',6*gb,''],['Gigabit Ethernet link',1,'e'],['One USB 3.1 Gen 1 port',5,'l']];
+document.getElementById('bw').innerHTML=BW.map(b=>`<div class="bar"><div>${esc(b[0])}</div><i class="${b[2]}" style="width:${(b[1]/5*100).toFixed(1)}%"></i><span>${b[1].toFixed(2)} Gbit/s</span></div>`).join('');
+
+/* ---------- boot swimlane ---------- */
+{
+ const lanes=['Power + ECUs','n1','n2','x1–x4','Operator'],phases=['Power','Firmware, kernel','systemd','ROS master','Join, launch','Ready'];
+ const LY=46,LH=82,BX=130,CW=145,BW2=126,BH=60;
+ const steps=[
+  [0,0,'Key on, 12 V','Relay8/9, fuses','15, 17, 28'],[0,1,'TTC580 boots','TTC_OK = 1','CAN heartbeat'],[0,2,'HV pack joins','contactor open →','precharge → closed'],[0,4,'ECUs stream','feedback frames','rolling counters'],
+  [1,1,'BIOS → kernel','Ubuntu 20.04','ROS Noetic'],[1,2,'startscript','after network','.target'],[1,3,'roscore :11311','sleep 8, then wait','for rostopic list'],[1,4,'Core services','system_manager,','controller, SLAM'],[1,5,'HMI up','smartscreen, MQTT,','Janus, OTA'],
+  [2,1,'BIOS → kernel','can0 250k','can1 500k'],[2,2,'tractor_ws','after network','.target'],[2,3,'Waits for master','until rostopic list','then mounts NFS'],[2,4,'Stack launches','CAN, GNSS, EKF,','planners, autodrive'],[2,5,'rosbag record','5-minute splits','to ~/bagfiles'],
+  [3,1,'Jetson Linux','Orin NX','boot chain'],[3,2,'startscript','pcb_support:','switch errata, MAC'],[3,3,'Waits for master','mounts NFS','from n1'],[3,4,'Pipelines','jetson_clocks,','cameras, TensorRT'],[3,5,'Publish health','status, version','→ n1'],
+  [4,4,'LCD shows boot','host status','from n1'],[4,5,'Login, pick task','all hosts green','→ autonomy']
+ ];
+ let s=`<defs><marker id="ba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker><marker id="bt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker></defs>`;
+ lanes.forEach((l,i)=>{const y=LY+i*LH;s+=`<rect x="0" y="${y}" width="1000" height="${LH}" fill="${i%2?'var(--panel)':'var(--bg)'}"/><text x="12" y="${y+LH/2}" dominant-baseline="central" class="b">${l}</text>`});
+ phases.forEach((p,i)=>{s+=`<text x="${BX+i*CW+BW2/2}" y="26" text-anchor="middle" class="m">${p}</text>`});
+ const bx=(l,p)=>[BX+p*CW,LY+l*LH+(LH-BH)/2];
+ for(const st of steps){const [x,y]=bx(st[0],st[1]);const hl=(st[0]===1&&st[1]===3);s+=`<rect x="${x}" y="${y}" width="${BW2}" height="${BH}" rx="6" fill="var(--bg)" stroke="${hl?'var(--teal)':'currentColor'}" stroke-width="${hl?2.6:1.2}"/><text x="${x+9}" y="${y+18}" class="b" style="font-size:14px">${st[2]}</text><text x="${x+9}" y="${y+36}" class="m" style="font-size:13px">${st[3]}</text><text x="${x+9}" y="${y+52}" class="m" style="font-size:13px">${st[4]}</text>`}
+ const has=(l,p)=>steps.some(t=>t[0]===l&&t[1]===p);
+ for(let l=0;l<5;l++)for(let p=0;p<5;p++)if(has(l,p)&&has(l,p+1)){const [x,y]=bx(l,p);s+=`<line x1="${x+BW2+1}" y1="${y+BH/2}" x2="${x+CW-2}" y2="${y+BH/2}" stroke="currentColor" stroke-width="1.4" marker-end="url(#ba)"/>`}
+ const [rx,ry]=bx(1,3),[nx,ny]=bx(2,3),[xx,xy]=bx(3,3);
+ s+=`<line x1="${nx+BW2/2}" y1="${ny-1}" x2="${rx+BW2/2}" y2="${ry+BH+2}" stroke="var(--teal)" stroke-width="2" marker-end="url(#bt)"/>`;
+ s+=`<polyline points="${xx+BW2+1},${xy+BH/2} ${xx+BW2+9},${xy+BH/2} ${xx+BW2+9},${ry+BH-10} ${rx+BW2+3},${ry+BH-10}" fill="none" stroke="var(--teal)" stroke-width="2" marker-end="url(#bt)"/>`;
+ s+=`<text x="${nx+BW2/2-8}" y="${ny-7}" text-anchor="end" class="m" style="font-size:13px">n2 and the Orins register with the master</text>`;
+ document.getElementById('bootsvg').innerHTML=s;
+}
+
+/* ---------- CAN signal calculator ---------- */
+const SIG=[
+ ['Front steering tyre angle (command)','GILES01_Command_Drive',12,true,0.03,0,'°',20],
+ ['Brake pressure LH or RH (command)','GILES01_Command_Drive',8,false,0.4,0,'%',35],
+ ['Implement rate (command)','GILES01_Command_Implement',8,false,0.4,0,'%',60],
+ ['Aux hydraulic 1 or 2 (command)','GILES01_Command_Implement',10,true,0.2,0,'%',-45],
+ ['3-point position (feedback)','VCU_Feedback_Fr02_Hydraulic',7,false,0.8,0,'%',50],
+ ['Wheel speed (feedback)','TCU_ID1 / TCU_ID2',12,false,0.1,0,'rpm',120],
+ ['Gear or range motor current (feedback)','TCU_ID1 / TCU_ID2',8,false,0.2,0,'A',12.4],
+ ['Brake pressure (feedback)','VCU_Feedback_Fr02_Hydraulic',8,false,0.2,0,'bar',18],
+ ['Aux hydraulic delta pressure (feedback)','VCU_Feedback_Fr02_Hydraulic',10,true,0.5,0,'bar',-80],
+ ['HV battery voltage (feedback)','BatteryFeedback',10,false,0.5,0,'V',388],
+ ['12 V supply (feedback)','AccessoriesAndThermalFeedback',8,false,0.1,0,'V',13.8],
+ ['HV cell temperature (feedback)','BatteryFeedback',8,false,1,-40,'°C',31]
+];
+const sigEl=document.getElementById('sig'),valEl=document.getElementById('val'),rngEl=document.getElementById('rng');
+sigEl.innerHTML=SIG.map((s,i)=>`<option value="${i}">${esc(s[0])}</option>`).join('');
+const lim=s=>{const mx=s[3]?2**(s[2]-1)-1:2**s[2]-1,mn=s[3]?-(2**(s[2]-1)):0;return[mn,mx]};
+const dec=s=>s[4]>=1?0:s[4]>=0.1?1:2;
+function setSig(){const s=SIG[+sigEl.value],[mn,mx]=lim(s),d=dec(s);rngEl.min=(mn*s[4]+s[5]).toFixed(d);rngEl.max=(mx*s[4]+s[5]).toFixed(d);rngEl.step=s[4];valEl.step=s[4];valEl.value=s[7];rngEl.value=s[7];calc()}
+function calc(){
+ const s=SIG[+sigEl.value],[mn,mx]=lim(s),d=dec(s),v=parseFloat(valEl.value);
+ document.getElementById('sigmeta').textContent=`${s[1]} · ${s[2]}-bit ${s[3]?'signed':'unsigned'} · ${s[4]} ${s[6]} per bit${s[5]?` · offset ${s[5]} ${s[6]}`:''} · field range ${(mn*s[4]+s[5]).toFixed(d)} to ${(mx*s[4]+s[5]).toFixed(d)} ${s[6]}`;
+ if(!isFinite(v)){document.getElementById('raw').textContent='—';document.getElementById('bits').textContent='';document.getElementById('expl').textContent='Enter a number.';return}
+ const want=Math.round((v-s[5])/s[4]),raw=Math.min(mx,Math.max(mn,want)),u=raw<0?raw+2**s[2]:raw;
+ const hex='0x'+u.toString(16).toUpperCase().padStart(Math.ceil(s[2]/4),'0');
+ document.getElementById('raw').textContent=`${raw}  ·  ${hex}`;
+ document.getElementById('bits').textContent=u.toString(2).padStart(s[2],'0').replace(/(.{4})(?=.)/g,'$1 ');
+ const back=raw*s[4]+s[5];
+ document.getElementById('expl').textContent=`Decoded: ${raw} × ${s[4]}${s[5]?` + (${s[5]})`:''} = ${back.toFixed(d)} ${s[6]}. ${want!==raw?'The value was clipped to the field’s range. ':''}${s[3]&&raw<0?'Negative values are stored in two’s complement. ':''}The resolution is ${s[4]} ${s[6]}.`;
+}
+sigEl.addEventListener('change',setSig);
+valEl.addEventListener('input',()=>{rngEl.value=valEl.value;calc()});
+rngEl.addEventListener('input',()=>{valEl.value=rngEl.value;calc()});
+setSig();
+
+/* ---------- J1939 decoder ---------- */
+const ADDR={0x80:'VCU (TTC580)',0x70:'TCU command address',0x71:'TCU_ID1 (Ecotron, right)',0x72:'TCU_ID2 (Ecotron, left)',0x73:'TCU firmware frame',0x33:'steering feedback node',0xFF:'global'};
+const JP=[['VCU_TCU_Command','18EF7080'],['Trans_CMD','18EF7180'],['TCU_ID1 feedback','18FF0071'],['TCU_ID2 feedback','18FF0072'],['TCU firmware','18FF0073'],['TCU_Steering','0CFDD833']];
+const jid=document.getElementById('jid');
+document.getElementById('jpre').innerHTML=JP.map(p=>`<button type="button" data-v="${p[1]}">${esc(p[0])}</button>`).join('');
+document.getElementById('jpre').addEventListener('click',e=>{const b=e.target.closest('button');if(b){jid.value=b.dataset.v;jdec()}});
+function jdec(){
+ const t=jid.value.trim().replace(/^0x/i,''),big=document.getElementById('jbig'),out=document.getElementById('jout');
+ if(!/^[0-9a-f]{1,8}$/i.test(t)){big.textContent='—';out.textContent='Enter up to 8 hex digits.';return}
+ const id=parseInt(t,16);
+ if(id>0x1FFFFFFF){big.textContent='—';out.textContent='Too large: an extended CAN ID has 29 bits (max 0x1FFFFFFF).';return}
+ if(id<=0x7FF&&t.length<=3){big.textContent='11-bit ID';out.textContent=`0x${id.toString(16).toUpperCase()} = ${id}. This is a standard CAN identifier with no J1939 fields, like the private-segment frames 0x300 to 0x305.`;return}
+ const pr=(id>>>26)&7,edp=(id>>>25)&1,dp=(id>>>24)&1,pf=(id>>>16)&0xFF,ps=(id>>>8)&0xFF,sa=id&0xFF,p1=pf<240;
+ const pgn=p1?((edp<<17)|(dp<<16)|(pf<<8)):((edp<<17)|(dp<<16)|(pf<<8)|ps);
+ const h=(n,w)=>'0x'+n.toString(16).toUpperCase().padStart(w,'0');
+ const nm=a=>ADDR[a]?` (${ADDR[a]})`:'';
+ big.textContent=`PGN ${h(pgn,4)}`;
+ const kind=pf===0xEF?'Proprietary A: peer-to-peer, the PS byte is the destination.':pf===0xFF?'Proprietary B: broadcast, the PS byte is a group extension.':p1?'PDU1 format: peer-to-peer, the PS byte is the destination.':'PDU2 format: broadcast, the PS byte is a group extension.';
+ out.innerHTML=`<div>Priority <b>${pr}</b>${pr<6?' (higher than the default 6)':''} · PGN ${pgn} decimal</div><div>PF ${h(pf,2)} · PS ${h(ps,2)}${p1?` → destination ${h(ps,2)}${esc(nm(ps))}`:''}</div><div>Source address <b>${h(sa,2)}</b>${esc(nm(sa))}</div><div class="small" style="margin-top:6px">${kind}</div>`;
+}
+jid.addEventListener('input',jdec);jdec();
+
+/* ---------- sensor + actuator tables ---------- */
+const SENS=[
+ ['Cameras',10,'x1–x4 over USB 3','digital image stream','1920×1536 at 15 fps RGB; ZED 10 Hz'],
+ ['GNSS / RTK',1,'n2 via TCP','position, fix and RTK quality','cm-class RTK, 10 Hz'],
+ ['IMU',3,'VCU CAN GILES01_IMUdata_Fr01','CAN numeric','±3.2768 g, 0.0001 g'],
+ ['Steering',10,'TTC580, steering CAN','analog mV + fault bits','0–8191 mV (0–65535 in one DBC)'],
+ ['Wheel and drivetrain',10,'Ecotron TCU_ID1 / ID2','pulse frequency and duty → CAN rpm','0–409.5 rpm; motor 0–16383 rpm; −256 to 255.5 Nm'],
+ ['Transmission and shift',6,'Ecotron','position and current','0–5000 counts; 0–51 A'],
+ ['3-point hitch',8,'VCU hydraulic path (TTC580)','position % and raw','0–101.6 %; raw 0–8191'],
+ ['Hydraulic pressure and temperature',9,'VCU hydraulic path','CAN pressure and temperature','−256 to 255.5 bar; −40 to 85 °C'],
+ ['Loader and front implement',11,'TTC580 front-loader CAN','analog mV + proximity bits','position 0–255; pressure 0–65535'],
+ ['Thermal and cooling',8,'TTC580 + BMS thermal','CAN temperature and pressure','coolant −128 to 127 °C'],
+ ['Leak',4,'TTC580 / BMS','raw or boolean','−128 to 127, or 0/1'],
+ ['Operator and safety',12,'Ecotron, VCU, steering','boolean','0/1'],
+ ['Filters',3,'Ecotron TCU_ID2','boolean','okay / not okay'],
+ ['Battery and BMS',14,'Battery CAN → TTC580','CAN','cells 0–5000 mV; pack 0–510 V; SOC 0–100 %'],
+ ['Roof lift',8,'Ecotron','raw position + direction','0–4095; up or down']
+];
+document.getElementById('sens').innerHTML=SENS.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('')+`<tr><td><b>Total</b></td><td class="n"><b>${SENS.reduce((a,r)=>a+r[1],0)}</b></td><td></td><td></td><td></td></tr>`;
+const ACTS=[
+ ['Drive and propulsion','/can/output/drive','GILES01_Command_Drive, DriveCommand','FNR 0 neutral/park, 1 forward, 2 reverse (3 auto); gear 0, 1–12, 14 auto; traction 0–16383 rpm; velocity ±40.96'],
+ ['Steering','/can/output/drive, /control/drive','GILES01_Command_Drive','Front tyre angle ±61.44°, 12-bit, 0.03° per bit'],
+ ['Brakes and motion permission','/can/output/drive','GILES01_Command_Drive_Mode_0','Brake LH/RH 0–100 % at 0.4 % per bit; allow driving, allow driverless'],
+ ['PTO','drive, hydraulics, implement','GILES01_Command_Hydraulic','Switch, select, disable'],
+ ['3-point hitch','/can/output/hydraulics','GILES01_Command_Hydraulic, HydraulicsCommand','Position, top and bottom limits, rise and fall rate; position, hookup, float and draft modes'],
+ ['Aux hydraulics','/can/output/hydraulics','HydraulicsCommand','±100 % (10-bit, 0.2), GPM, enable and direction for channels 1, 2, 6; FWD'],
+ ['Implement','/can/output/implement, front_implement, adc_hydraulic','GILES01_Command_Implement','Rate 0–100 %; action 0 off, 1 active, 2 inactive, 3 hold'],
+ ['Lighting','/can/output/accessories','GILES01_Command_Accessory','Headlights 0–3 (4 auto), turn signal 0–3, work lights front, rear, left and right, cabin'],
+ ['Power outlets','/can/output/accessories','AccessoriesCommand','110 V and 220 V AC, ISOBUS 12 V, scheduled charging'],
+ ['Roof and body outputs','—','VCU_mVec_*_CMD, VCU_IX3212_Command_*','12 relays + 1 high-side output per mVEC message; 12 channels per IX3212; roof height in mm'],
+ ['Compute and thermal accessories','—','AccessoriesCommand','Operator and camera compute fan %, LED strip RGB + intensity (uint8)'],
+ ['HRI outputs','/can/output/hri_commands','HRI_commands','9 add-channel variants, add_zero to add_eight'],
+ ['Tablet and UI','/can/output/tablet','TabletCommand, TaskCommand, copycat_command','Operator task and state'],
+ ['Limits and configuration','/can/output/limits','GILES01_CommandLimit, LimitsCommand','Velocity kph, slew rates, torque, steering °/s, 3-point %/s; soft shutdown; OTA request']
+];
+document.getElementById('acts').innerHTML=ACTS.map(r=>`<tr><td>${esc(r[0])}</td><td><code>${esc(r[1])}</code></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+/* ---------- model timeline ---------- */
+const T0=new Date(2021,0,1).getTime(),T1=new Date(2026,11,31).getTime(),pos=(y,m)=>((new Date(y,m-1,15).getTime()-T0)/(T1-T0)*100).toFixed(2);
+const MOD=[['x1',[[2023,7,'YOLOv7']]],['x2',[[2023,7,'YOLOv7'],[2023,9,'InSPyReNet'],[2024,2,'implement YOLO'],[2025,3,'ImpNet'],[2025,6,'one-shot ×3']]],['x3',[[2021,6,'RowRunner']]],['x4',[[2023,10,'PIDNet 1.1',1],[2024,1,'clarity 1.1',1],[2024,8,'PIDNet 1.2']]]];
+const now=new Date(),tp=((now.getTime()-T0)/(T1-T0)*100).toFixed(2);
+document.getElementById('tl').innerHTML=MOD.map(r=>`<div class="tlr"><b>${r[0]}</b><div class="tlt">${r[1].map(d=>`<span class="dot${d[3]?' old':''}" style="left:${pos(d[0],d[1])}%" title="${esc(d[2])} · ${d[1]}/${d[0]}"></span>`).join('')}<span class="today" style="left:${tp}%"></span></div></div>`).join('')+`<div class="tla"><span></span><div>${[2021,2022,2023,2024,2025,2026].map(y=>`<span style="left:${pos(y,1)}%">${y}</span>`).join('')}</div></div><p class="small" style="margin:8px 0 0">Green: active model files. Grey: older versions still in the workspace. The red line is today. Hover a dot for its name; the table below lists every file.</p>`;
+
+/* ---------- copy buttons ---------- */
+for(const b of document.querySelectorAll('.copy'))b.addEventListener('click',async()=>{const pre=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(pre.textContent);b.textContent='Copied'}catch(e){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='Copy',1600)});
+}
+</script>
+</body>
+</html>

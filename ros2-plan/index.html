@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTractor Action Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an execution plan for the engineers porting this tractor from ROS 1 to ROS 2, one gated step at a time
+   IDEA a transit route map pinned above work-package sheets, in the same service-manual style as the architecture page
+   PICTURE the route: stages left to right, hosts as lanes that turn from ROS 1 grey to ROS 2 teal, a token travelling the stations
+   COLOUR canopy teal band, white sheet, ROS 1 grey, ROS 2 teal, CAN red for actuation, GNSS amber for gates, magenta for the selected station
+   TYPE Barlow Semi Condensed for titles and drawings, Barlow for text, JetBrains Mono for names off the wire
+   LAYOUT laptop: teal band with the finding and figures, the route full width with the stage sheet under it; phone: route turned upright, sheet below */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1417);--ink:light-dark(#0f1f27,#e4edef);--mute:light-dark(#4b5e67,#9fb2b9);
+--line:light-dark(#d4dee2,#25373e);--panel:light-dark(#f1f6f7,#101c21);--band:light-dark(#0d5163,#0b3f4d);
+--teal:light-dark(#0d5163,#7cc8da);--eth:light-dark(#1f5fd3,#7da9ff);--usb:light-dark(#0a8558,#48d29d);
+--can:light-dark(#c42e26,#ff7d71);--gnss:light-dark(#a95f06,#f0b24f);--hl:light-dark(#d6006f,#ff5fae);
+--r1:light-dark(#dbe3e6,#2a3a41);--hy:light-dark(#9ccfdb,#2f6a7a);--on2:light-dark(#ffffff,#0b1417)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,4.6vw,50px);font-weight:700}
+h2{font-size:clamp(26px,3vw,34px);font-weight:700;margin-bottom:10px}
+h3{font-size:20px;font-weight:600;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--teal)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+ul,ol{padding-left:20px;margin:0 0 12px}
+li{margin:3px 0}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.alt{background:var(--panel)}
+.lede{color:var(--mute);font-size:17px}
+.small{font-size:14px;color:var(--mute)}
+.top{background:var(--band);color:#fff;padding-bottom:26px}
+.top p{color:#d6eef3}
+.top a{color:#fff}
+.top .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.kf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.22);border-radius:8px;overflow:hidden}
+.kf div{background:var(--band);padding:10px 12px}
+.kf b{display:block;font:700 30px/1 "Barlow Semi Condensed",sans-serif;color:#fff;white-space:nowrap}
+.kf div>span{font-size:13.5px;color:#cfe8ee;line-height:1.3;display:block;margin-top:4px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14.5px;padding:8px 12px;border-radius:6px;border:1px solid var(--line);min-height:40px;display:flex;align-items:center}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--teal);color:var(--teal)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+button:focus-visible,a:focus-visible,.route .stn:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+/* route map */
+.route{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.route svg{display:block;width:100%}
+.route text{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-size:13.5px;fill:var(--ink)}
+.route .b{font-weight:600;font-size:14.5px}
+.route .m{fill:var(--mute)}
+.route .sl{font-size:12px;font-weight:700}
+.route .k1{fill:var(--r1)}
+.route .kh{fill:url(#hyp)}
+.route .k2{fill:var(--teal)}
+.route .ka{fill:var(--panel);stroke:var(--mute);stroke-dasharray:4 3}
+.route .ks{fill:var(--panel)}
+.route .colhl{fill:color-mix(in srgb,var(--hl) 10%,transparent)}
+.route .rc{fill:none;stroke:var(--bg);stroke-width:10;stroke-linecap:round;stroke-linejoin:round}
+.route .rl{fill:none;stroke:var(--ink);stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.route .term{fill:none;stroke:var(--ink);stroke-width:2.5}
+.route .stn,.route .hdr{cursor:pointer}
+.route .stn circle{fill:var(--bg);stroke:var(--ink);stroke-width:2.5}
+.route .stn:hover circle,.route .stn.sel circle{stroke:var(--hl);stroke-width:4}
+.route .tok{fill:var(--hl);stroke:var(--bg);stroke-width:2}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0 0;font-size:14px;color:var(--mute)}
+.ch{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;padding:3px 9px 3px 7px;border-radius:5px;border:1px solid var(--line);background:var(--bg);white-space:nowrap;color:var(--ink)}
+.ch::before{content:"";width:12px;height:12px;border-radius:2px;background:var(--c,var(--mute));flex:none}
+.sw1{--c:var(--r1)}.sw2{--c:var(--teal)}.swh{--c:repeating-linear-gradient(45deg,var(--r1) 0 3px,var(--hy) 3px 6px)}.swb{--c:var(--panel)}.swb::before{outline:1px dashed var(--mute)}
+.swc{--c:var(--can)}.swg{--c:var(--gnss)}.swt{--c:var(--teal)}
+.sws{--c:color-mix(in srgb,var(--teal) 22%,var(--bg))}.sws::before{box-shadow:inset 0 0 0 1.5px var(--teal)}
+.legend .ch,.chips .ch{white-space:normal}
+code,pre,.mono{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+.route rect[data-i]{cursor:pointer}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.parts button{font:500 14.5px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;cursor:pointer}
+.parts button b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:12px;margin-right:6px}
+.parts button[aria-pressed=true]{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
+.parts button[aria-pressed=true] b{background:var(--hl)}
+/* stage sheet */
+.sbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:16px 18px;background:var(--bg)}
+.sh{display:flex;justify-content:space-between;align-items:baseline;gap:6px 14px;flex-wrap:wrap}
+.sh h3{margin:0;font-size:24px}
+.eff{font:700 22px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.eff small{font:500 14px Barlow,sans-serif;color:var(--mute);margin-left:4px}
+.sbox .k{color:var(--mute);font-size:14.5px;margin:4px 0 10px}
+.sbox p{font-size:16px}
+.sbox dl,.card dl{margin:0;display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr);gap:8px 12px;font-size:15px}
+.sbox dt,.card dt{color:var(--mute)}
+.sbox dd,.card dd{margin:0}
+.sbox dd ul{margin:0;padding-left:18px}
+.pn{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.pn button,.subl button{font:500 15px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer;text-align:left}
+.pn button:disabled{opacity:.45;cursor:default}
+.subl{display:grid;gap:6px}
+.subl button{display:flex;gap:10px;align-items:center}
+.subl button b{flex:none;font:600 13px "JetBrains Mono",monospace;min-width:40px;color:var(--mute)}
+.subl button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.subl button[aria-pressed=true] b{color:var(--hl)}
+.sub{margin-top:12px}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.card .ct{padding:11px 14px;background:var(--band);color:#fff;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card .ct b{font:700 22px/1.1 "Barlow Semi Condensed",sans-serif}
+.card .ct span{font-size:14px;color:#cfe8ee;white-space:nowrap}
+.card dl{padding:12px 14px}
+.card .bd{padding:12px 14px;font-size:15px}
+.card .bd p{font-size:15px}
+.card .bd ol,.card .bd ul{margin:0;padding-left:20px}
+.card.fb .ct{background:light-dark(#7a4a0c,#5a3a12)}
+.card.tm .ct{background:light-dark(#4b5e67,#2f3f46)}
+/* generic */
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:90ch}
+.scroll{overflow-x:auto}
+.dia{display:block;width:100%;min-width:880px;max-width:1180px;height:auto;color:var(--ink)}
+.dia text{font-family:"Barlow Semi Condensed",sans-serif;font-size:13.5px;fill:var(--ink)}
+.dia .b{font-weight:600;font-size:14.5px}
+.dia .m{fill:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--bg)}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font:600 14.5px "Barlow Semi Condensed",sans-serif;color:var(--mute);border-bottom:2px solid var(--line)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+td b{font-weight:600}
+/* ownership board */
+.own{min-width:860px}
+.own th,.own td{text-align:center;padding:6px 3px}
+.own th:first-child,.own td:first-child{text-align:left;padding-left:10px;min-width:230px}
+.own th:last-child,.own td:last-child{text-align:left;padding-left:12px;min-width:230px;font-size:13.5px;color:var(--mute)}
+.own td.o{font:600 13px "JetBrains Mono",monospace;width:40px;border-left:2px solid var(--bg);border-bottom:2px solid var(--bg)}
+.own .o1{background:var(--r1)}
+.own .oS{background:color-mix(in srgb,var(--teal) 22%,var(--bg));box-shadow:inset 0 0 0 1.5px var(--teal)}
+.own .o2{background:var(--teal);color:var(--on2)}
+/* flows */
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:22px;position:relative;margin-top:6px}
+.st{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg);position:relative;font-size:14.5px}
+.st::after{content:"";position:absolute;right:-19px;top:22px;border:8px solid transparent;border-left:12px solid var(--teal)}
+.st:last-child::after{display:none}
+.st b{display:block;font:600 18px/1.15 "Barlow Semi Condensed",sans-serif;margin-bottom:4px}
+.st .r{color:var(--mute);font-size:13.5px;margin-top:6px}
+.loop{margin-top:12px;border:2px dashed var(--gnss);border-radius:8px;padding:10px 14px;font-size:15px;background:var(--bg)}
+.note{border-left:4px solid var(--gnss);background:var(--panel);padding:10px 14px;border-radius:0 6px 6px 0;font-size:15px;margin:14px 0}
+.alt .note{background:var(--bg)}
+/* order list */
+.ro{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ro li{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 12px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--bg);margin:0;font-size:14.5px}
+.ro li b{display:block;font:600 17px/1.2 "Barlow Semi Condensed",sans-serif}
+.ro li span.d{color:var(--mute)}
+.tag{align-self:start;justify-self:start;font:600 13px "Barlow Semi Condensed",sans-serif;padding:2px 7px;border-radius:4px;border:1.5px solid;margin-top:1px;white-space:nowrap}
+.tag.kp{color:var(--teal);border-color:var(--teal)}
+.tag.cg{color:var(--gnss);border-color:var(--gnss)}
+.tag.ad{color:var(--eth);border-color:var(--eth)}
+/* timeline */
+.tl{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 14px 8px}
+.tlr{display:grid;grid-template-columns:112px minmax(0,1fr) 96px;gap:10px;align-items:center;min-height:44px;border-bottom:1px dashed var(--line)}
+.tlr>b{font:700 17px/1.1 "Barlow Semi Condensed",sans-serif}
+.tlr>b span{display:block;font:500 13px Barlow,sans-serif;color:var(--mute)}
+.tlt{position:relative;height:44px}
+.tlb{position:absolute;top:14px;height:16px;border-radius:3px;background:var(--r1)}
+.tlb.pick{background:var(--teal)}
+.tlb.next{background:transparent;box-shadow:inset 0 0 0 2px var(--teal)}
+.tlb.old{background:repeating-linear-gradient(45deg,var(--r1) 0 4px,transparent 4px 8px)}
+.tick{position:absolute;top:12px;width:3px;height:20px;margin-left:-1.5px;background:var(--usb);border-radius:1px}
+.tle{font-size:13.5px;color:var(--mute);text-align:right;white-space:nowrap}
+.tla{display:grid;grid-template-columns:112px minmax(0,1fr) 96px;gap:10px;font-size:13.5px;color:var(--mute)}
+.tla div{position:relative;height:24px}
+.tla div span{position:absolute;transform:translateX(-50%);white-space:nowrap;top:4px}
+.today{position:absolute;top:0;bottom:0;width:2px;background:var(--can)}
+/* ladder */
+.ladder{display:grid;gap:8px;border-left:4px solid var(--ink);border-right:4px solid var(--ink);padding:8px}
+.rung{display:grid;grid-template-columns:44px minmax(0,1.15fr) minmax(0,1fr);gap:4px 14px;border:1px solid var(--line);border-left:6px solid var(--c);border-radius:6px;padding:9px 12px;background:var(--bg);font-size:14.5px}
+.rung>b{font:700 22px/1 "Barlow Semi Condensed",sans-serif;padding-top:2px}
+.rung strong{display:block;font:600 17px/1.2 "Barlow Semi Condensed",sans-serif}
+.rung .d{color:var(--mute)}
+.r0,.r1{--c:var(--teal)}.r2,.r3{--c:var(--gnss)}.r4,.r5,.r6{--c:var(--can)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+/* effort */
+.effg{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px 32px;align-items:start}
+.eb{display:grid;grid-template-columns:minmax(132px,.9fr) minmax(0,2fr) 118px;gap:12px;align-items:center;font-size:14.5px;padding:6px 0;border-bottom:1px solid var(--line)}
+.eb .tk{position:relative;height:20px}
+.eb .tk i{position:absolute;left:0;top:4px;height:12px;background:var(--teal);border-radius:2px}
+.eb .tk s{position:absolute;top:2px;height:16px;border-left:2px solid var(--ink);border-right:2px solid var(--ink);background:linear-gradient(var(--ink),var(--ink)) center/100% 2px no-repeat;text-decoration:none;z-index:1}
+.eb>span{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.eb.tot{border-bottom:0;font-weight:600}
+.lv{display:inline-block;font:600 13px "Barlow Semi Condensed",sans-serif;padding:1px 7px;border-radius:4px;white-space:nowrap}
+.lv.h{background:color-mix(in srgb,var(--can) 15%,var(--bg));color:var(--can)}
+.lv.m{background:color-mix(in srgb,var(--gnss) 17%,var(--bg));color:var(--gnss)}
+.lv.l{background:var(--panel);color:var(--mute)}
+/* code */
+.copy{font:500 14px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:40px;cursor:pointer}
+.code{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:8px 0 14px}
+.alt .code{background:var(--bg)}
+.code .copy{position:absolute;right:8px;top:8px}
+.code pre{padding-top:52px}
+pre{margin:0;padding:14px 16px;overflow-x:auto;font:13px/1.5 "JetBrains Mono",monospace;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+.foot{background:var(--band);color:#e2f3f7}
+.foot a{color:#fff}
+.foot h2,.foot h3{color:#fff}
+ul.src{columns:2;column-gap:32px;padding-left:18px;font-size:14.5px}
+ul.src li{break-inside:avoid;margin:2px 0}
+@media(max-width:1000px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}.st:nth-child(3)::after{display:none}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.top .grid,.sbox,.effg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.g2,.g3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}.st::after{display:none}.rung{grid-template-columns:40px minmax(0,1fr)}.rung>span:last-child{grid-column:2}.eb{grid-template-columns:minmax(0,1fr) 112px}.eb .tk{grid-column:1/-1;grid-row:2}ul.src{columns:1}}
+@media(max-width:600px){.kf b{font-size:22px}.kf div>span{font-size:13px}.kf div{padding:8px 9px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left;flex:none;max-width:40%}.stack td:empty{display:none}.sbox{padding:14px 12px}.sbox dl,.card dl{grid-template-columns:minmax(0,1fr);gap:2px}.sbox dd,.card dd{margin-bottom:8px}.ro li{grid-template-columns:minmax(0,1fr)}#stbtn{display:none}.tlr{grid-template-columns:minmax(0,1fr) auto;gap:0 8px;min-height:0;padding-top:7px}.tlr>b{font-size:15px}.tlr>b span{display:inline;margin-left:6px}.tle{grid-row:1;grid-column:2}.tlt{grid-column:1/-1;height:28px}.tlb{top:6px}.tick{top:4px}.tla{grid-template-columns:minmax(0,1fr)}.tla>span{display:none}.tlt,.tla div{margin-inline:14px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+ <div class="wrap grid">
+  <div>
+   <h1>Port to ROS 2 Jazzy host by host while ROS 1 keeps driving</h1>
+   <p style="margin-top:14px">Action 1 of the plan. Each host gets its new OS just before its own port. On n2 the sensors come first, and every node runs in shadow beside its ROS 1 original until it matches. The control loop then changes hands as one block, the four Orins follow one window at a time, and n1 goes last. One bridge on n1 joins the two graphs until nothing is left on ROS 1.</p>
+   <p class="small" style="color:#bfe0e8;margin:0">Builds on the <a href="../">architecture page</a>, the repo’s scripts and docs, and research current to December 2026. Effort is in engineer-weeks, with no dates. Thresholds are starting values to confirm against the Stage 0 baselines.</p>
+  </div>
+  <div class="kf" aria-label="Key figures">
+   <div><b id="kfm">18 mo</b><span>since Noetic’s end of life</span></div>
+   <div><b>May 2029</b><span>Jazzy support ends</span></div>
+   <div><b id="kfs">10 · 77</b><span>stages · submodules</span></div>
+   <div><b>1</b><span>temporary bridge, on n1</span></div>
+   <div><b id="kfe">≈75</b><span id="kfel">engineer-weeks <span class="nw">(56–105)</span></span></div>
+   <div><b>15 min</b><span>to roll back a NUC</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#route">Route</a><a href="#why">Why Jazzy</a><a href="#order">Your order</a><a href="#hardware">Hardware</a><a href="#bridge">Two stacks</a><a href="#gates">Gates</a><a href="#install">Install</a><a href="#sensors">Sensors</a><a href="#playbook">Playbook</a><a href="#actuation">Actuation</a><a href="#risks">Risks</a><a href="#effort">Effort</a><a href="#next">Next actions</a><a href="#sources">Sources</a>
+</nav>
+
+<section class="band" id="route">
+ <div class="wrap">
+  <h2>The route, stage by stage and host by host</h2>
+  <div class="route" id="routebox"><svg id="routesvg" role="img" aria-label="Route map of the port. Stages 0 to 9 run across, hosts Bench, n1, n2 and x1 to x4 run down. Each host turns from ROS 1 to ROS 2 in its own stage: n2 in stages 3 to 6, the Orins x2, x1, x4 and x3 in stage 7, n1 in stage 8."></svg></div>
+  <div class="legend"><span class="ch sw1">ROS 1 on today’s OS</span><span class="ch swh">Changing: new OS with ROS 1 in a container, or ROS 2 nodes in shadow</span><span class="ch sw2">ROS 2 owns the host</span><span class="ch swb">Bench, CI and simulation</span></div>
+  <div class="parts" id="stbtn" aria-label="Stages"></div>
+  <div class="sbox" id="sheet" aria-live="polite"></div>
+ </div>
+</section>
+
+<section class="band alt" id="why">
+ <div class="wrap">
+  <h2>Jazzy is the one ROS 2 release all six hosts can share until 2029</h2>
+  <p>ROS 1 Noetic reached end of life in May 2025, so the tractor runs on unsupported software today. Humble’s support ends in May 2027, about when this port would finish. Kilted ends in late 2026. Lyrical, released in May 2026, runs on Ubuntu 26.04, and there is no JetPack for 26.04 yet.</p>
+    <p>Jazzy runs on Ubuntu 24.04 on the NUCs and, since JetPack 7.2, on Orin NX. Mixing ROS 2 releases across hosts is not supported, so all six hosts move to the same one.</p>
+  <div class="tl" id="tl" style="margin-top:18px"></div>
+  <p class="small" style="margin:8px 0 0">Bars show each release’s support window; striped means ended. Green ticks mark JetPack 7.2 (June 2026), 7.2.1 (August) and 7.2.2 (October). The red line is today.</p>
+  <h3>Where each host starts, and how it runs during the port</h3>
+    <table class="stack">
+     <thead><tr><th>Host</th><th>Today</th><th>Target</th><th>During the port</th></tr></thead>
+     <tbody>
+      <tr><td><b>n1</b></td><td>Ubuntu 20.04, Noetic: roscore, HMI, MySQL 5.7, Mosquitto, Janus, NFS</td><td>Ubuntu 24.04, Jazzy; MySQL 8.4 LTS; Mosquitto 2 with authentication</td><td>Stays on 20.04 until Stage 8. Runs the bridge, the MCAP recorder and foxglove_bridge as containers from Stage 2</td></tr>
+      <tr><td><b>n2</b></td><td>Ubuntu 20.04, Noetic: tractor_ws, CAN, GNSS, planners</td><td>Ubuntu 24.04, Jazzy native</td><td>24.04 from Stage 3, with tractor_ws in a Noetic container. Its nodes move to ROS 2 in Stages 4–6</td></tr>
+      <tr><td><b>x1–x4</b></td><td>Orin NX, Noetic; JetPack 5.x (inferred: the install scripts are stale)</td><td>JetPack 7.2.x: Ubuntu 24.04, kernel 6.8, CUDA 13.2.2; Isaac ROS 4.6; ZED SDK 5.x</td><td>One host per window in Stage 7, switched as a whole</td></tr>
+      <tr><td><b>Bench</b></td><td>None</td><td>CI for amd64 and arm64, replay harness, simulation</td><td>From Stage 0 to the end</td></tr>
+     </tbody>
+    </table>
+  <h3>The Orin path turns on one Stage 0 answer: does the carrier have a Jetson Linux 39 BSP?</h3>
+  <div class="g3">
+   <div class="card"><div class="ct"><b>Path A</b><span>preferred</span></div><div class="bd"><p><b>JetPack 7.2.x, native.</b> Needs the carrier vendor’s Jetson Linux 39 BSP, so that the carrier’s Ethernet switch, CAN and USB come up on kernel 6.8. A full reflash: QSPI and rootfs.</p><p style="margin:0">Flash the 7.2.1 image (TensorRT 10.16.2) and hold it while engines are ported like for like. JetPack 7.2.2 arrives by apt on top (Jetson Linux 39.2.2, TensorRT 11.4.1) as a later gated upgrade.</p></div></div>
+   <div class="card fb"><div class="ct"><b>Path B</b><span>fallback</span></div><div class="bd"><p><b>JetPack 6.2 with Jazzy in containers.</b> For a carrier with a Jetson Linux 36 BSP but none for 39 yet: an Ubuntu 22.04 host (CUDA 12.6, TensorRT 10.3) running Jazzy in containers with an Ubuntu 24.04 userspace, from the community dustynv/ros jazzy images for L4T r36.4 (verify).</p><p style="margin:0">One ROS release stays on every host. Move to Path A when the BSP arrives.</p></div></div>
+   <div class="card tm"><div class="ct"><b>Path C</b><span>temporary</span></div><div class="bd"><p><b>Today’s JetPack with a Jazzy container.</b> Only to unblock the port if neither BSP exists. Engines stay on today’s TensorRT and need another rebuild later.</p><p style="margin:0">Check that Jazzy images exist for this L4T release before relying on it.</p></div></div>
+  </div>
+  <p class="note"><b>Middleware.</b> Cyclone DDS on every host, one <code>ROS_DOMAIN_ID</code> per tractor, discovery limited to the six LAN addresses with multicast off, and DDS pinned to the LAN port so docker0 and tailscale0 never carry traffic. Images stay on their own Orin, passed in-process between composable nodes. Engineers’ laptops see the graph through foxglove_bridge on n1 instead of joining DDS. rmw_zenoh, Tier 1 from Kilted, is re-evaluated at the Lyrical hop.</p>
+ </div>
+</section>
+
+<section class="band" id="order">
+ <div class="wrap">
+  <h2>Your order stands, with three changes that keep the tractor running</h2>
+  <div class="g2">
+   <ol class="ro">
+    <li><span class="tag ad">Added</span><div><b>0 · Prepare</b><span class="d">Backups with a restore drill, recordings and baselines from ROS 1, and the Orin BSP answer.</span></div></li>
+    <li><span class="tag ad">Added</span><div><b>1 · Foundations</b><span class="d">Interfaces with the same names, the bridge image, CI, the replay harness and simulation.</span></div></li>
+    <li><span class="tag ad">Added</span><div><b>2 · Observe only</b><span class="d">The bridge and an MCAP recorder on live ROS 1 traffic. Nothing on ROS 2 publishes yet.</span></div></li>
+    <li><span class="tag cg">Changed</span><div><b>3 · Install n2, just before its port</b><span class="d">Your step 1, done per host: Ubuntu 24.04 on a new SSD, with ROS 1 unchanged in a container.</span></div></li>
+    <li><span class="tag kp">Kept</span><div><b>4 · n2 sensors, one at a time</b><span class="d">Your step 2: CAN, then GNSS, each read by both stacks and compared.</span></div></li>
+    <li><span class="tag kp">Kept</span><div><b>4 · n2 nodes in shadow, one at a time</b><span class="d">Your step 3: odometry, EKF, guardrails and tracking, then the CAN encoder on a virtual bus.</span></div></li>
+    <li><span class="tag cg">Changed</span><div><b>5 · Control loop handed over as one block</b><span class="d">Shadowed one node at a time, but switched together so the inner loop never crosses the bridge.</span></div></li>
+    <li><span class="tag kp">Kept</span><div><b>6 · Planners, one at a time</b><span class="d">Copycat, autodrive, then TEB replaced by Nav2.</span></div></li>
+    <li><span class="tag cg">Changed</span><div><b>7 · Each Orin: install, cameras, models</b><span class="d">Two stacks can’t share a camera, so each Orin moves as a whole host in its own window.</span></div></li>
+    <li><span class="tag cg">Changed</span><div><b>8 · n1 last</b><span class="d">The master, the HMI and the services stay put until everything else has moved.</span></div></li>
+    <li><span class="tag ad">Added</span><div><b>9 · Retire ROS 1</b><span class="d">Bridge empty for two weeks, then removed; validation before any driverless use.</span></div></li>
+    <li><span class="tag kp">Kept</span><div><b>Every stage · upgrades inside the submodule</b><span class="d">Your step 4: like for like first, then each upgrade as its own gated step.</span></div></li>
+   </ol>
+   <div>
+    <h3 style="margin-top:0">Why the three changes</h3>
+    <p><b>Install per host, not all at once.</b> ROS 1 can’t run natively on Ubuntu 24.04, and today’s ROS 1 GPU nodes can’t run on JetPack 7.2. Installing everywhere first would stop the tractor. On the NUCs the new OS comes with a legacy container; each Orin switches as a whole.</p>
+    <p><b>Closed loops change hands together.</b> Each node is still shadowed alone, but CAN in, GNSS, EKF, guardrails, tracking and CAN out form one loop. Splitting that loop across the bridge would add latency and a failure point to steering.</p>
+    <p><b>Cameras move with their Orin.</b> A V4L2 camera or a ZED can be opened by one process only, so camera nodes can’t be dual-read. They are proven on recorded frames on the bench, then switched in their host’s window.</p>
+    <h3>Seven rules hold the whole way</h3>
+    <ol>
+     <li>ROS 1 keeps driving until each piece passes its gate.</li>
+     <li>One owner per topic, per TF edge and per CAN ID, written in the ownership table.</li>
+     <li>Read before write: sensors, then estimators, then decisions, then actuation.</li>
+     <li>Like for like before upgrade; each upgrade is its own gated step.</li>
+     <li>The inner control loop never crosses the bridge.</li>
+     <li>The VCU stays the safety authority; no firmware changes during the port.</li>
+     <li>Feature freeze on ROS 1: safety fixes only, made in both stacks.</li>
+    </ol>
+   </div>
+  </div>
+  <h3>Approaches considered</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Approach</th><th>Verdict</th><th>Why</th></tr></thead>
+   <tbody>
+    <tr><td><b>Big-bang cutover</b>: port everything on the bench, switch all six hosts in one window</td><td><span class="lv h">Rejected</span></td><td>Every fault appears at once, nothing can be compared against ROS 1, and rollback means re-imaging six hosts.</td></tr>
+    <tr><td><b>Humble first, Jazzy later</b></td><td><span class="lv h">Rejected</span></td><td>Humble’s support ends in May 2027, about when the port finishes: two migrations instead of one.</td></tr>
+    <tr><td><b>Jazzy built from source on Ubuntu 20.04</b></td><td><span class="lv h">Rejected</span></td><td>Unsupported, every driver needs a source build, and the OS itself is past standard support.</td></tr>
+    <tr><td><b>Containers everywhere, ROS 2 included</b></td><td><span class="lv m">Partly adopted</span></td><td>The legacy ROS 1 side and the bridge live in containers, and Triton or Isaac ROS may on the Orins. Native ROS 2 on the NUCs keeps systemd and CAN simple.</td></tr>
+    <tr><td><b>rmw_zenoh now</b></td><td><span class="lv m">Deferred</span></td><td>Tier 1 only from Kilted; on Jazzy it is an add-on package, not a Tier 1 middleware. Re-evaluate at the Lyrical hop.</td></tr>
+    <tr><td><b>Dual-read only, no bridge</b></td><td><span class="lv l">Adopted for sensors</span></td><td>Works where both stacks can read the device (CAN, GNSS). Consumers on other hosts still need the bridge.</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="hardware">
+ <div class="wrap">
+  <h2>One spare Orin module is the purchase that is really required</h2>
+  <p class="lede">Nothing else is needed beyond two SSDs. The spare turns every Orin window from a reflash with the tractor down into a module swap, and it answers the BSP question before a tractor host is touched.</p>
+  <div class="g3">
+   <div class="card"><div class="ct"><b>Swap kit</b><span>required</span></div><div class="bd"><p>One Orin NX module of the same memory variant as the tractor’s, plus one NVMe SSD. The repo doesn’t record the memory SKU, so read it off a module in Stage 0.</p><ul><li>BSP spike without touching a tractor host</li><li>Replay validation on real Orin silicon</li><li>Rollback in minutes: swap the original back</li><li>Rolling swap: each freed module becomes the next spare</li></ul></div></div>
+   <div class="card"><div class="ct"><b>Two SSDs</b><span>minimum</span></div><div class="bd"><p>One each for n1 and n2, for A/B boot: the new OS goes on the new SSD and the old one stays untouched.</p><ul><li>Rollback in about 15 minutes: boot the old SSD</li><li>If a NUC has no free slot, partition the existing disk instead; restore drill first</li></ul></div></div>
+   <div class="card tm"><div class="ct"><b>Dev-kit carrier</b><span>optional</span></div><div class="bd"><p>The Orin Nano developer kit’s carrier board (P3768) takes Orin NX modules, so the spare can run on a desk between windows.</p><ul><li>Bench host for replay and arm64 CI</li><li>Carrier-specific checks (switch, CAN) still need the tractor’s carrier</li><li>Without it, the spare is flashed and tested in x2’s carrier</li></ul></div></div>
+  </div>
+  <h3>The rolling swap</h3>
+  <div class="flow">
+   <div class="st"><b>Spare</b>Flash JetPack 7.2.1 with the BSP, deploy, run the replay suite<div class="r">Before x2’s window</div></div>
+   <div class="st"><b>x2</b>Swap the spare in; x2’s module comes out<div class="r">Freed module is re-flashed for x1</div></div>
+   <div class="st"><b>x1</b>Swap in the re-flashed module<div class="r">x1’s module goes to x4</div></div>
+   <div class="st"><b>x4</b>Swap; ZED host proven<div class="r">x4’s module goes to x3</div></div>
+   <div class="st"><b>x3</b>Swap last; guardrails and RowRunner<div class="r">x3’s module freed</div></div>
+   <div class="st"><b>Spare again</b>The last freed module stays as the fleet spare<div class="r">For failures and the Lyrical hop</div></div>
+  </div>
+  <div class="scroll" style="margin-top:18px"><table class="stack">
+   <thead><tr><th>Step</th><th>With the swap kit</th><th>Without it</th></tr></thead>
+   <tbody>
+    <tr><td><b>BSP answer</b></td><td>On the spare, before any tractor host is touched</td><td>On x2, in a maintenance window</td></tr>
+    <tr><td><b>Orin window</b></td><td>Swap module and NVMe: minutes of downtime</td><td>Back up, reflash, deploy: hours of downtime</td></tr>
+    <tr><td><b>Rollback</b></td><td>Swap the original back: minutes</td><td>Restore the image: about 1 hour, tractor down</td></tr>
+    <tr><td><b>Validation</b></td><td>Replay suite on real Orin silicon before the window</td><td>Only after the reflash, on the tractor</td></tr>
+    <tr><td><b>A failed flash</b></td><td>The spare is at risk, not a tractor host</td><td>A tractor host is down until restored</td></tr>
+   </tbody>
+  </table></div>
+  <p class="note"><b>No bench VCU, so no hardware-in-the-loop.</b> A VCU emulator on a virtual CAN bus stands in for it in software, and fault injection against the real VCU happens with the tractor stationary on rung R1 (HV on, permissions false). OTA_580, the TTC580 firmware tool, is not ported on the tractor: it becomes a standalone maintenance tool, tested only where a VCU recovery path exists. Simulation uses Isaac Sim 6.0 if an RTX workstation is available, otherwise Gazebo Harmonic, the release paired with Jazzy.</p>
+ </div>
+</section>
+
+<section class="band" id="bridge">
+ <div class="wrap">
+  <h2>One bridge, one owner per topic, and the inner loop never crosses it</h2>
+  <p class="lede">The picture during Stages 5 and 6, the most mixed moment: ROS 2 owns the control block on n2 while planners, Orins and n1 are still on ROS 1.</p>
+  <figure>
+   <div class="scroll">
+    <svg class="dia" viewBox="0 0 1160 480" role="img" aria-label="Hybrid architecture during Stages 5 and 6. Left, the ROS 1 graph with n1, the n2 Noetic container and x1 to x4. Middle, the bridge on n1 carrying four kinds of message. Right, the ROS 2 control block on n2 writing to CAN. The inner loop and five other kinds of traffic never cross.">
+     <defs>
+      <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+      <marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--can)"/></marker>
+     </defs>
+     <rect x="20" y="16" width="360" height="34" rx="6" fill="var(--r1)"/>
+     <text x="200" y="33" text-anchor="middle" dominant-baseline="central" class="b">ROS 1 graph · roscore on n1</text>
+     <rect x="450" y="16" width="260" height="34" rx="6" fill="var(--panel)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="580" y="33" text-anchor="middle" dominant-baseline="central" class="b">ros1_bridge · one container on n1</text>
+     <rect x="780" y="16" width="360" height="34" rx="6" fill="var(--teal)"/>
+     <text x="960" y="33" text-anchor="middle" dominant-baseline="central" class="b" style="fill:var(--on2)">ROS 2 graph · Cyclone DDS</text>
+     <rect x="20" y="70" width="360" height="62" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="36" y="94" class="b">n1 · until Stage 8</text>
+     <text x="36" y="116" class="m">HMI ROS side, system_manager, OV2SLAM</text>
+     <rect x="20" y="150" width="360" height="62" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="36" y="174" class="b">n2 · Noetic container until Stage 6</text>
+     <text x="36" y="196" class="m">copycat, autodrive, TEB + move_base_flex</text>
+     <rect x="20" y="230" width="360" height="62" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="36" y="254" class="b">x1–x4 · until each Orin window</text>
+     <text x="36" y="276" class="m">cameras, models, guardrail inputs</text>
+     <rect x="20" y="312" width="360" height="40" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2" stroke-dasharray="5 4"/>
+     <text x="36" y="332" dominant-baseline="central" class="m">robot_state_publisher → /tf_static, from the URDF</text>
+     <rect x="450" y="70" width="260" height="222" rx="6" fill="var(--panel)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="580" y="101" text-anchor="middle" dominant-baseline="central">← status, diagnostics</text>
+     <text x="580" y="166" text-anchor="middle" dominant-baseline="central">→ paths, task commands</text>
+     <text x="580" y="196" text-anchor="middle" dominant-baseline="central">← pose, /tf map → odom → base_link</text>
+     <text x="580" y="261" text-anchor="middle" dominant-baseline="central">→ detections, obstacles (watchdog)</text>
+     <g stroke="currentColor" stroke-width="1.6" marker-end="url(#ma)">
+      <line x1="780" y1="101" x2="714" y2="101"/><line x1="450" y1="101" x2="384" y2="101"/>
+      <line x1="380" y1="166" x2="446" y2="166"/><line x1="710" y1="166" x2="776" y2="166"/>
+      <line x1="780" y1="196" x2="714" y2="196"/><line x1="450" y1="196" x2="384" y2="196"/>
+      <line x1="380" y1="261" x2="446" y2="261"/><line x1="710" y1="261" x2="776" y2="261"/>
+     </g>
+     <rect x="780" y="70" width="360" height="222" rx="6" fill="var(--bg)" stroke="var(--teal)" stroke-width="2.4"/>
+     <text x="796" y="96" class="b">n2 · control block, owned by ROS 2</text>
+     <text x="796" y="124">CAN receive on can0 and can1</text>
+     <text x="796" y="148">GNSS from three Piksi streams</text>
+     <text x="796" y="172">odometry, IMU, BMS</text>
+     <text x="796" y="196">EKF and navsat → pose, /tf</text>
+     <text x="796" y="220">guardrails, geofence</text>
+     <text x="796" y="244">path tracking → /control/drive</text>
+     <text x="796" y="274" class="m">from Stage 5; the planners join it in Stage 6</text>
+     <line x1="960" y1="294" x2="960" y2="328" stroke="var(--can)" stroke-width="2.2" marker-end="url(#mr)"/>
+     <text x="974" y="312" dominant-baseline="central" class="m">inner loop, never bridged</text>
+     <rect x="780" y="332" width="360" height="40" rx="6" fill="var(--bg)" stroke="var(--can)" stroke-width="2.4"/>
+     <text x="796" y="352" dominant-baseline="central" class="b">CAN transmit → can0, can1 → VCU (TTC580)</text>
+     <rect x="780" y="386" width="360" height="40" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2" stroke-dasharray="5 4"/>
+     <text x="796" y="406" dominant-baseline="central" class="m">robot_state_publisher → /tf_static, same URDF</text>
+     <rect x="780" y="436" width="360" height="36" rx="6" fill="var(--bg)" stroke="currentColor" stroke-width="1.2"/>
+     <text x="796" y="454" dominant-baseline="central" class="m">foxglove_bridge, MCAP recorder, parity checker</text>
+     <rect x="450" y="312" width="260" height="152" rx="6" fill="none" stroke="var(--can)" stroke-width="1.6" stroke-dasharray="6 4"/>
+     <text x="466" y="336" class="b">Never crosses the bridge</text>
+     <text x="466" y="360">/control/drive, /can/output/*</text>
+     <text x="466" y="382">/shadow/*, used for parity only</text>
+     <text x="466" y="404">/tf_static: each side has its own</text>
+     <text x="466" y="426">raw images and point clouds</text>
+     <text x="466" y="448">parameters and actions</text>
+    </svg>
+   </div>
+   <figcaption>Four kinds of message cross, each with one owner. The inner loop from path tracking to CAN stays inside ROS 2. Perception still arrives over the bridge until each Orin’s window, so guardrails treat a stale input as a stop.</figcaption>
+  </figure>
+  <div class="g2" style="margin-top:20px">
+   <div>
+    <h3 style="margin-top:0">Bridge rules</h3>
+    <ul>
+     <li>Exactly one bridge, in a container on n1, built from source with every custom interface.</li>
+     <li>Its allowlist is generated from the ownership table below; nothing is bridged by default.</li>
+     <li>Allowlisted topics are bridged both ways, so a runtime check makes sure each topic has publishers on one side only. <code>/tf</code> is checked per edge.</li>
+     <li>Latched ROS 1 topics become transient_local at both ends.</li>
+     <li>Every bridged safety input carries a staleness watchdog: stale means stop.</li>
+     <li>Actions and parameters don’t cross, so an action client moves together with its server.</li>
+    </ul>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Shadow mode</h3>
+    <ul>
+     <li>A ported node subscribes to the same inputs as its ROS 1 original and publishes under <code>/shadow/</code>, with <code>publish_tf:=false</code>.</li>
+     <li>A parity checker compares <code>/shadow/x</code> with <code>x</code> field by field, using the tolerances in the gate table.</li>
+     <li>Shadow topics never cross the bridge and never reach CAN; the CAN encoder’s shadow writes to a virtual bus.</li>
+     <li>Cutover is a change in the ownership table: the new node takes the real name and the old one stops, but stays installed until Stage 9.</li>
+    </ul>
+   </div>
+  </div>
+  <h3>Who owns each topic at each stage</h3>
+  <div class="scroll"><table class="own" id="own"></table></div>
+  <div class="legend"><span class="ch sw1">1 · ROS 1 owns it</span><span class="ch sws">S · ROS 2 runs in shadow beside the ROS 1 owner</span><span class="ch sw2">2 · ROS 2 owns it</span></div>
+ </div>
+</section>
+
+<section class="band alt" id="gates">
+ <div class="wrap">
+  <h2>Every submodule passes the same six gates before it owns anything</h2>
+  <div class="flow">
+   <div class="st"><b>1 · CI</b>Builds and unit tests on amd64 and arm64<div class="r">Fails: fix on the branch</div></div>
+   <div class="st"><b>2 · Replay parity</b>Stage 0 recordings through the new node match the ROS 1 node’s outputs<div class="r">Fails: back to CI</div></div>
+   <div class="st"><b>3 · Simulation</b>Scenario set for decision and actuation nodes; drivers skip it<div class="r">Fails: back to replay</div></div>
+   <div class="st"><b>4 · Shadow</b>Runs on the tractor beside the ROS 1 owner, on live data<div class="r">Fails: stop the shadow node</div></div>
+   <div class="st"><b>5 · Cutover</b>The ownership table flips and the bridge allowlist regenerates<div class="r">Fails: flip it back</div></div>
+   <div class="st"><b>6 · Soak</b>8 hours per host; 20 hours supervised for the control block<div class="r">Passes: next submodule</div></div>
+  </div>
+  <div class="loop"><b>Rollback is one ownership flip at any gate.</b> The ROS 1 node stays installed and ready until Stage 9, so going back never needs a rebuild.</div>
+  <h3>Pass thresholds</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Measure</th><th>Pass threshold</th><th>Measured how</th></tr></thead>
+   <tbody>
+    <tr><td><b>CAN decode and encode</b></td><td>Bit-exact; frames identical except the rolling-counter phase</td><td>Stage 0 candump replayed into both; comparator on a virtual bus</td></tr>
+    <tr><td><b>CAN transmit timing</b></td><td>Period within ±1%; jitter ≤ baseline + 1 ms</td><td>candump timestamps on the live bus</td></tr>
+    <tr><td><b>GNSS</b></td><td>Identical fix, RTK status and heading</td><td>One SBP stream into both drivers</td></tr>
+    <tr><td><b>EKF pose</b></td><td>p95 within 2 cm and 0.2°</td><td>Shadow against owner, same inputs</td></tr>
+    <tr><td><b>Path tracking</b></td><td>Steering command p99 within 0.1°</td><td><code>/shadow/control/drive</code> against <code>/control/drive</code></td></tr>
+    <tr><td><b>Guardrails</b></td><td>Same decision on 100% of recorded stop events</td><td>Replay, then live shadow</td></tr>
+    <tr><td><b>Detections</b></td><td>Recall within 1 point</td><td>Labelled perception set from Stage 0</td></tr>
+    <tr><td><b>Latency</b></td><td>p99 within 10% of baseline; the bridge adds ≤ 5 ms</td><td>Header stamps end to end</td></tr>
+    <tr><td><b>Topic rates</b></td><td>Within ±2%</td><td>Rates logged during the soak</td></tr>
+    <tr><td><b>Soak</b></td><td>No crash and no restart</td><td>8 hours per host; 20 hours supervised for the control block</td></tr>
+    <tr><td><b>Clocks</b></td><td>Offset p99 ≤ 1 ms</td><td>chrony tracking on all hosts</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band" id="install">
+ <div class="wrap">
+  <h2>Each host is installed just before its own port, never all at once</h2>
+  <div class="g3">
+   <div class="card"><div class="ct"><b>n2</b><span>Stage 3</span></div><div class="bd"><ol><li>Image the old SSD and keep it untouched</li><li>Fit the new SSD; Ubuntu 24.04 with Ansible</li><li>Docker and the legacy Noetic image</li><li>CAN through systemd-networkd</li><li>Jazzy, Cyclone DDS, sysctl</li><li>Prove ROS 1 still drives: transmit timing, rungs R1 to R3, one field session</li></ol></div></div>
+   <div class="card"><div class="ct"><b>Each Orin</b><span>Stage 7</span></div><div class="bd"><ol><li>Flash the spare: JetPack 7.2.1 with the carrier BSP</li><li>Deploy with Ansible: pcb_support, NFS, nvpmodel, chrony, DDS</li><li>Run the replay suite on the bench</li><li>In the window: back up the host, swap module and NVMe</li><li>Checks, then an 8-hour soak</li><li>The freed module becomes the next spare</li></ol></div></div>
+   <div class="card"><div class="ct"><b>n1</b><span>Stage 8</span></div><div class="bd"><ol><li>Rehearse the MySQL dump and restore into 8.4 on the bench</li><li>New SSD; Ubuntu 24.04 with Ansible</li><li>Services with authentication: Mosquitto, Janus, NFS</li><li>Bridge and legacy roscore containers</li><li>HMI kiosk on Xorg</li><li>Operator checklist, then sign-off</li></ol></div></div>
+  </div>
+  <div class="g2" style="margin-top:8px">
+   <div>
+    <h3>n2: ROS 2 packages</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># n2 after Ubuntu 24.04, once the ROS 2 apt repository
+# is set up as in the Jazzy install guide
+sudo apt install ros-jazzy-ros-base \
+  ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-ros2-socketcan \
+  ros-jazzy-robot-localization ros-jazzy-foxglove-bridge \
+  python3-colcon-common-extensions</pre></div>
+    <h3>n2: ROS 1 in a container</h3>
+    <p class="small">Built in Stage 1 from n2’s install steps on an Ubuntu 20.04 base. Host networking makes can0, can1 and the LAN look native; run it as the n2 user so bag files keep their owner.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># /opt/monarch/legacy/compose.yaml on n2 (Ubuntu 24.04)
+# ROS 1 tractor_ws, unchanged, in the frozen Noetic image
+services:
+  tractor_ws:
+    image: opentractor/noetic-tractor-ws:frozen
+    network_mode: host    # can0, can1 and the LAN look native
+    ipc: host
+    restart: unless-stopped
+    environment:
+      ROS_MASTER_URI: http://n1-ip:11311
+      ROS_IP: n2-ip
+    volumes:              # same paths inside and out
+      - /opt/monarch/debug:/opt/monarch/debug
+      - /home/n2/bagfiles:/home/n2/bagfiles
+      - type: bind
+        source: /opt/monarch/release/tractor_ws
+        target: /opt/monarch/release/tractor_ws
+        read_only: true
+    command: /opt/monarch/release/tractor_ws/start.sh</pre></div>
+    <h3>n2: CAN through systemd-networkd</h3>
+    <p class="small">Replaces the old interfaces-file block, whose can0 line is missing, and adds automatic restart after bus-off.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># /etc/systemd/network/80-can0.network
+[Match]
+Name=can0
+
+[CAN]
+BitRate=250K
+RestartSec=100ms
+
+# /etc/systemd/network/80-can1.network
+[Match]
+Name=can1
+
+[CAN]
+BitRate=500K
+RestartSec=100ms
+
+# enable, then check
+sudo systemctl enable --now systemd-networkd
+ip -details link show can0
+# expect: bitrate 250000, restart-ms 100, ERROR-ACTIVE</pre></div>
+   </div>
+   <div>
+    <h3>All hosts: DDS settings</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># /etc/ros/ros2.env, read by every ROS 2 unit and shell
+# no inline comments: systemd would keep them in the value
+# ROS_DOMAIN_ID: one per tractor, 0 to 101
+RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ROS_DOMAIN_ID=21
+CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml
+
+# /etc/sysctl.d/60-ros2-dds.conf, then: sudo sysctl --system
+net.core.rmem_max=2147483647
+net.ipv4.ipfrag_time=3
+net.ipv4.ipfrag_high_thresh=134217728</pre></div>
+    <div class="code"><button class="copy" type="button">Copy</button><pre>&lt;!-- /etc/ros/cyclonedds.xml, generated per host by Ansible --&gt;
+&lt;CycloneDDS xmlns="https://cdds.io/config"&gt;
+  &lt;Domain id="any"&gt;
+    &lt;General&gt;
+      &lt;Interfaces&gt;
+        &lt;!-- the LAN port, never docker0 or tailscale0;
+             its name differs per host --&gt;
+        &lt;NetworkInterface name="eno1"/&gt;
+      &lt;/Interfaces&gt;
+      &lt;AllowMulticast&gt;false&lt;/AllowMulticast&gt;
+      &lt;MaxMessageSize&gt;65500B&lt;/MaxMessageSize&gt;
+    &lt;/General&gt;
+    &lt;Discovery&gt;
+      &lt;ParticipantIndex&gt;auto&lt;/ParticipantIndex&gt;
+      &lt;MaxAutoParticipantIndex&gt;120&lt;/MaxAutoParticipantIndex&gt;
+      &lt;Peers&gt;
+        &lt;Peer address="n1-ip"/&gt;
+        &lt;Peer address="n2-ip"/&gt;
+        &lt;Peer address="x1-ip"/&gt;
+        &lt;Peer address="x2-ip"/&gt;
+        &lt;Peer address="x3-ip"/&gt;
+        &lt;Peer address="x4-ip"/&gt;
+      &lt;/Peers&gt;
+    &lt;/Discovery&gt;
+    &lt;Internal&gt;
+      &lt;SocketReceiveBufferSize min="10MB"/&gt;
+    &lt;/Internal&gt;
+  &lt;/Domain&gt;
+&lt;/CycloneDDS&gt;</pre></div>
+    <h3>n1: the bridge allowlist</h3>
+    <p class="small">Generated from the ownership table, never edited by hand. The two custom types are the ones in the repo’s bags.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># /etc/ros/bridge/topics.yaml on n1
+# Stage 2: every entry still has its only publisher on ROS 1
+topics:
+  - topic: /planning_manager/status
+    type: ros_can_msgs/msg/PlanningManagerStatus
+    queue_size: 10
+  - topic: /calibration/stream
+    type: calibration/msg/CalibrationStream
+    queue_size: 10
+  - topic: /tf
+    type: tf2_msgs/msg/TFMessage
+    queue_size: 100
+# a latched ROS 1 topic adds:
+#   qos:
+#     history: keep_last
+#     depth: 1
+#     durability: transient_local
+
+# inside the bridge container, against the master on n1
+rosparam load /etc/ros/bridge/topics.yaml
+ros2 run ros1_bridge parameter_bridge</pre></div>
+   </div>
+  </div>
+  <div class="g2">
+   <div>
+    <h3>Recording beside ROS 1</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># n2 from Stage 3: a ROS 2 recorder beside the ROS 1 one,
+# writing 5-minute MCAP files without images or clouds
+source /opt/ros/jazzy/setup.bash
+ros2 bag record -s mcap --max-bag-duration 300 \
+  --all-topics --exclude-regex '.*(image|points).*' \
+  -o /home/n2/bagfiles/ros2_$(date +%Y%m%d_%H%M%S)
+# flags as in Jazzy; confirm with: ros2 bag record --help</pre></div>
+   </div>
+   <div>
+    <h3>Converting the old bags</h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># Stage 0 kit: ROS 1 bags to ROS 2 MCAP, no ROS install needed
+python3 -m venv ~/venvs/rosbags
+~/venvs/rosbags/bin/pip install rosbags
+B=2022-04-05-12-16-51        # one of the repo's three bags
+~/venvs/rosbags/bin/rosbags-convert --src $B.bag \
+  --dst ${B}_ros2 --dst-storage mcap
+# custom types come from the definitions inside the ROS 1 bag;
+# --dst-storage needs a recent rosbags: see --help</pre></div>
+   </div>
+  </div>
+  <p class="small">Paths, the image name, the domain ID and the port name are examples to adapt. The IP addresses are the tractor’s LAN as documented in the repo.</p>
+ </div>
+</section>
+
+<section class="band alt" id="sensors">
+ <div class="wrap">
+  <h2>Sensors come up one at a time; cameras move with their Orin</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>#</th><th>Sensor or node</th><th>Host and link</th><th>ROS 2 driver</th><th>Both stacks at once?</th><th>Pass check</th></tr></thead>
+   <tbody>
+    <tr><td class="n">1</td><td><b>can1 receive</b>, 500 kbit/s</td><td>n2, SocketCAN</td><td>ros2_socketcan with a DBC decoder</td><td>Yes: every reader gets every frame</td><td>100% field match</td></tr>
+    <tr><td class="n">2</td><td><b>can0 receive</b>, 250 kbit/s</td><td>n2, SocketCAN</td><td>Same</td><td>Yes</td><td>100% field match; unknown IDs logged</td></tr>
+    <tr><td class="n">3</td><td><b>Piksi rear</b>: RTK 55101, SPP 55302</td><td>n2, TCP</td><td>rclpy port of ethz_piksi_ros, then swiftnav-ros2</td><td>Yes, through a TCP fan-out</td><td>Identical fix and RTK status</td></tr>
+    <tr><td class="n">4</td><td><b>Piksi front</b>: heading 55201</td><td>n2, TCP</td><td>Same</td><td>Yes, through the fan-out</td><td>Identical heading</td></tr>
+    <tr><td class="n">5</td><td><b>Wheel odometry, VCU IMU, BMS</b></td><td>n2, from CAN</td><td>Decoders</td><td>Yes</td><td>Bit-exact</td></tr>
+    <tr><td class="n">6</td><td><b>EKF and navsat</b></td><td>n2</td><td>robot_localization</td><td>Shadow</td><td>p95 within 2 cm and 0.2°</td></tr>
+    <tr><td class="n">7</td><td><b>Guardrails, geofence</b></td><td>n2</td><td>Like-for-like port</td><td>Shadow</td><td>Same decision on 100% of stops</td></tr>
+    <tr><td class="n">8</td><td><b>Path tracking</b></td><td>n2</td><td>Like-for-like port</td><td>Shadow</td><td>Steering p99 within 0.1°</td></tr>
+    <tr><td class="n">9</td><td><b>CAN transmit</b></td><td>n2, virtual bus only</td><td>Encoder</td><td>Dry run</td><td>Byte-identical frames</td></tr>
+    <tr><td class="n">10</td><td><b>Rear-left, rear-right, PTO cameras</b>; rear H.264</td><td>x2, USB 3</td><td>usb_cam or v4l2_camera</td><td>No: one process per camera</td><td>Replay of raw frames, then live in the window</td></tr>
+    <tr><td class="n">11</td><td><b>Front-left, front-right, driver cameras</b>; front H.264</td><td>x1, USB 3</td><td>usb_cam or v4l2_camera</td><td>No</td><td>Same as x2</td></tr>
+    <tr><td class="n">12</td><td><b>Rear ZED</b></td><td>x4, USB 3</td><td>zed-ros2-wrapper</td><td>No</td><td>SVO2 replay, then live</td></tr>
+    <tr><td class="n">13</td><td><b>Front ZED</b></td><td>x3, USB 3</td><td>zed-ros2-wrapper</td><td>No</td><td>SVO2 replay, then live</td></tr>
+   </tbody>
+  </table></div>
+  <p class="small" style="margin-top:8px">The fan-out is a small relay: one connection to the Piksi and copies of the stream to both drivers, with only the owner allowed to write. Check first whether a Piksi TCP server accepts a second client; the rear unit already uses both of its servers. The H.264 streams can probably be read twice over RTSP; verify.</p>
+  <h3>Inside one Orin window</h3>
+  <div class="flow">
+   <div class="st"><b>Bench</b>Spare module flashed, deployed and run through the replay suite<div class="r">Before the window</div></div>
+   <div class="st"><b>Back up</b>Full image of the host, plus its configs<div class="r">l4t_backup_restore or NVMe image</div></div>
+   <div class="st"><b>Swap</b>Module and NVMe into the carrier, or reflash in place<div class="r">Tractor down from here</div></div>
+   <div class="st"><b>Checks</b>Platform first, then each camera alone, then engines, serving, nodes and any CAN writer<div class="r">Each must pass before the next</div></div>
+   <div class="st"><b>Soak</b>8 hours with temperatures logged<div class="r">Outputs bridged to ROS 1 users</div></div>
+   <div class="st"><b>Hand over</b>Ownership flips; the freed module becomes the next spare<div class="r">Next Orin</div></div>
+  </div>
+  <div class="loop"><b>Any check fails:</b> swap the original module back (minutes) or restore the image (about 1 hour). The host returns to ROS 1 unchanged, and the fix happens on the bench.</div>
+ </div>
+</section>
+
+<section class="band" id="playbook">
+ <div class="wrap">
+  <h2>Port like for like first: same names, units and frames</h2>
+  <h3 style="margin-top:0">ROS 1 pieces and their Jazzy replacements</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>ROS 1 piece</th><th>Used for</th><th>On Jazzy</th><th>Status</th></tr></thead>
+   <tbody>
+    <tr><td><b>roscore</b></td><td>Name service and parameter server on n1</td><td>DDS discovery; parameters live in each node</td><td>Built in</td></tr>
+    <tr><td><b>rospy, roscpp</b></td><td>Every node</td><td>rclpy, rclcpp</td><td>Built in</td></tr>
+    <tr><td><b>nodelets</b></td><td>Image pipelines on the Orins</td><td>Composable nodes with intra-process transport; NITROS in Isaac ROS</td><td>Built in</td></tr>
+    <tr><td><b>roslaunch XML</b></td><td>Bringup</td><td>ROS 2 launch files (XML, Python or YAML)</td><td>Built in</td></tr>
+    <tr><td><b>rosbag</b></td><td>5-minute recordings on n2</td><td>rosbag2 with MCAP storage</td><td>Built in</td></tr>
+    <tr><td><b>actionlib, dynamic_reconfigure</b></td><td>Navigation and task actions; live tuning</td><td>ROS 2 actions; parameters with callbacks</td><td>Built in</td></tr>
+    <tr><td><b>CAN decoder and outbound node</b></td><td>Both buses on n2; Orin CAN</td><td>ros2_socketcan 1.4 with a cantools decoder</td><td>Released for Jazzy</td></tr>
+    <tr><td><b>ethz_piksi_ros</b></td><td>Three Piksi streams</td><td>rclpy port first, then swiftnav-ros2</td><td>swiftnav-ros2 targets Humble; a Jazzy build is to verify</td></tr>
+    <tr><td><b>robot_localization</b></td><td>EKF and navsat</td><td>robot_localization</td><td>Released for Jazzy</td></tr>
+    <tr><td><b>teb_local_planner, costmap_converter, libg2o</b></td><td>Local planning</td><td>Nav2 MPPI controller with the Ackermann model, plus Smac Hybrid-A*</td><td>TEB has no Humble or Jazzy release</td></tr>
+    <tr><td><b>move_base_flex, mbf_msgs, mbf_costmap_core, base_local_planner</b></td><td>Navigation framework</td><td>Nav2: behaviour-tree navigator, planner and controller servers</td><td>Replace</td></tr>
+    <tr><td><b>ZED ROS wrapper</b></td><td>Front and rear ZED</td><td>zed-ros2-wrapper with ZED SDK 5.x</td><td>Supports Humble, Jazzy and Lyrical; JetPack 7.2 Docker support still open</td></tr>
+    <tr><td><b>Camera driver for See3CAM_CU20</b></td><td>Six RGB cameras</td><td>usb_cam 0.8 or v4l2_camera</td><td>Released; e-con controls to verify</td></tr>
+    <tr><td><b>web_video_server, async_web_server_cpp</b></td><td>Debug streams</td><td>web_video_server 3.x</td><td>Released for Jazzy</td></tr>
+    <tr><td><b>pcl_ros, tf2_ros, tf2_sensor_msgs, geographic_msgs</b></td><td>Clouds, transforms, geodesy</td><td>The same packages</td><td>Released for Jazzy; PCL 1.14</td></tr>
+    <tr><td><b>ros_numpy</b></td><td>Point clouds as arrays</td><td>sensor_msgs_py point_cloud2</td><td>Built in</td></tr>
+    <tr><td><b>sound_play</b></td><td>Operator audio</td><td>An audio_common port, or a small node that calls aplay</td><td>Verify</td></tr>
+    <tr><td><b>OV2SLAM</b></td><td>Visual SLAM on n1</td><td>Community ROS 2 branch</td><td>Tested on Humble; Jazzy to verify</td></tr>
+    <tr><td><b>TensorRT engines on Triton</b></td><td>All perception models</td><td>TensorRT 10.16 engines (JetPack 7.2.1), later TensorRT 11.4 (7.2.2); Triton container or Isaac ROS DNN nodes</td><td>Rebuild from ONNX</td></tr>
+    <tr><td><b>TensorFlow 1.15, pycuda</b></td><td>Older model scripts</td><td>ONNX to TensorRT; cuda-python</td><td>Replace</td></tr>
+    <tr><td><b>MQTT link</b>, if it goes through ROS</td><td>HMI and status</td><td>mqtt_client</td><td>Released for Jazzy</td></tr>
+   </tbody>
+  </table></div>
+  <div class="g2" style="margin-top:8px">
+   <div>
+    <h3>Code changes that come up in every node</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>ROS 1</th><th>ROS 2</th><th>Watch for</th></tr></thead>
+     <tbody>
+      <tr><td><code>rospy.init_node</code>, <code>rospy.spin</code></td><td>A Node subclass; <code>rclpy.spin(node)</code></td><td>One process can host several nodes</td></tr>
+      <tr><td><code>latch=True</code></td><td>QoS durability transient_local</td><td>The subscriber must ask for it too</td></tr>
+      <tr><td><code>rospy.get_param('~x')</code></td><td><code>declare_parameter('x', default)</code></td><td>Undeclared parameters are rejected</td></tr>
+      <tr><td><code>rospy.Time.now()</code>, <code>Rate</code></td><td><code>get_clock().now()</code>, <code>create_timer</code></td><td>Set use_sim_time for every replay</td></tr>
+      <tr><td><code>header.seq</code></td><td>Removed</td><td>Code that counts sequence numbers</td></tr>
+      <tr><td><code>ServiceProxy</code></td><td><code>create_client</code>, <code>call_async</code></td><td>Never block inside a callback</td></tr>
+      <tr><td><code>SimpleActionClient</code></td><td><code>rclpy.action.ActionClient</code></td><td>Goals, feedback and results are asynchronous</td></tr>
+      <tr><td>nodelet</td><td>Component in a container</td><td>Intra-process needs the same container</td></tr>
+      <tr><td>Default QoS</td><td>Reliable, keep last 10</td><td>A reliable subscriber gets nothing from a best-effort driver</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+   <div>
+    <h3>Commonly missed</h3>
+    <ul>
+     <li>Message field names must be lowercase in ROS 2: rename the DBC-generated fields and give the bridge mapping rules.</li>
+     <li>Static transforms need transient_local, and each side of the bridge publishes its own from the same URDF. The URDF tyre-joint limits read ±60, but URDF limits are in radians: the ±61.44° steering field is ±1.072.</li>
+     <li>Python 3.12: PEP 668 blocks global pip installs and distutils is gone. Use apt packages first, then venvs with <code>--system-site-packages</code>.</li>
+     <li>numpy and cv_bridge come from apt; a pip-installed numpy 2 can break compiled extensions.</li>
+     <li>TensorRT engines only run on the version that built them. TensorRT 11 also drops implicit INT8 calibration, weak typing and the NMS plugins.</li>
+     <li>Ubuntu 24.04 ships OpenCV 4.6 and PCL 1.14; recheck code that relied on older behaviour.</li>
+     <li>GDM starts Wayland by default; the DISPLAY :0 kiosk needs Xorg.</li>
+     <li>Docker and Tailscale add network interfaces; pin DDS to the LAN port.</li>
+     <li>Mosquitto 2 refuses anonymous clients by default; give each service a login.</li>
+    </ul>
+    <h3>Tools that do the rote work</h3>
+    <p>rosbags converts ROS 1 bags without a ROS install. magical_ros2_conversion_tool rewrites package.xml, CMake and launch boilerplate. Foxglove and the replay harness show the differences.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="actuation">
+ <div class="wrap">
+  <h2>Actuation changes hands last, behind an interlock and a seven-rung ladder</h2>
+  <div class="g2">
+   <div>
+    <h3 style="margin-top:0">One writer per CAN ID, enforced three ways</h3>
+    <ol>
+     <li><b>On the bus.</b> The ROS 2 transmit node becomes active only after 500 ms with no other <code>GILES01_Command_*</code> frames on the bus.</li>
+     <li><b>In systemd.</b> <code>Conflicts=</code> between the ROS 1 and ROS 2 transmit units, so starting one stops the other.</li>
+     <li><b>With the operator.</b> After any restart, transmit stays inactive until the operator re-arms it on the HMI.</li>
+    </ol>
+    <div class="code"><button class="copy" type="button">Copy</button><pre># /etc/systemd/system/ros2-can-tx.service
+[Unit]
+Description=ROS 2 CAN transmit, control block (starts inactive)
+After=time-sync.target network-online.target
+Wants=network-online.target
+Conflicts=ros1-can-tx.service
+
+[Service]
+EnvironmentFile=/etc/ros/ros2.env
+ExecStart=/bin/bash -c 'source /opt/ros/jazzy/setup.bash &amp;&amp; \
+  source /opt/monarch/ros2_ws/install/setup.bash &amp;&amp; \
+  exec ros2 launch ot_can can_tx.launch.xml'
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target</pre></div>
+    <p class="small">Package and unit names are examples. The ROS 1 transmit node runs as its own unit in the legacy container, so that <code>Conflicts=</code> can stop it alone.</p>
+    <h3>Tested on every rung</h3>
+    <div class="chips"><span class="ch swc">E-stop</span><span class="ch swg">Operator takeover</span><span class="ch swt">Command loss: the VCU must flag it within its timeout</span></div>
+    <p class="small" style="margin-top:10px">Speed caps are set through <code>GILES01_CommandLimit</code>; confirm that the VCU enforces them before R3. Driverless permission stays off until Stage 9.</p>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Climb from R0; each rung passes before the next</h3>
+    <div class="ladder">
+     <div class="rung r6"><b>R6</b><span><strong>Obstacle stops and supervised missions</strong><span class="d">Targets in the path, then full tasks with an operator on board</span></span><span>Same stop decisions as ROS 1; 20 hours supervised</span></div>
+     <div class="rung r5"><b>R5</b><span><strong>Operating speed, then implements one at a time</strong><span class="d">Hitch, PTO and hydraulics each get their own run</span></span><span>Per-implement checks within baseline</span></div>
+     <div class="rung r4"><b>R4</b><span><strong>Copycat replay at ≤ 3 km/h</strong><span class="d">Recorded paths replayed</span></span><span>Cross-track error within baseline</span></div>
+     <div class="rung r3"><b>R3</b><span><strong>Creep at ≤ 1 km/h</strong><span class="d">Straight lines and gentle arcs in an empty field</span></span><span>Stop latency and cross-track error within baseline</span></div>
+     <div class="rung r2"><b>R2</b><span><strong>Steering sweep, stopped</strong><span class="d">Full ±61.44° sweep at the configured rate</span></span><span>Angle error and rate within baseline</span></div>
+     <div class="rung r1"><b>R1</b><span><strong>Stationary, HV on, permissions false</strong><span class="d">The VCU must reject commands; fault injection runs here</span></span><span>Command loss flagged within the VCU timeout, every time</span></div>
+     <div class="rung r0"><b>R0</b><span><strong>Software in the loop and simulation</strong><span class="d">VCU emulator on a virtual bus; simulated scenarios</span></span><span>All scenarios pass; no command after any fault</span></div>
+    </div>
+   </div>
+  </div>
+  <div class="g2" style="margin-top:8px">
+   <div>
+    <h3>Fault injection</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Fault</th><th>How</th><th>Expected</th></tr></thead>
+     <tbody>
+      <tr><td><b>Inputs stop</b></td><td>Stop a publisher; unplug a Piksi link</td><td>The staleness watchdog stops the tractor</td></tr>
+      <tr><td><b>Transmit node killed</b></td><td>Kill the process</td><td>The VCU flags command loss; transmit stays inactive until re-armed</td></tr>
+      <tr><td><b>Bridge dropped</b></td><td>Stop the bridge container</td><td>Bridged safety inputs go stale; guardrails stop</td></tr>
+      <tr><td><b>CPU stress</b></td><td>Load every core on n2</td><td>Transmit period within ±1%, or a safe stop</td></tr>
+      <tr><td><b>Clock step</b></td><td>Step one host’s clock</td><td>No crash; watchdogs run on monotonic time</td></tr>
+      <tr><td><b>Second writer</b></td><td>Start the ROS 1 transmit while ROS 2 is active</td><td>The interlock refuses; one unit stops; the HMI raises an alarm</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+   <div>
+    <h3>Where ISO 18497 applies</h3>
+    <div class="scroll"><table class="stack">
+     <thead><tr><th>Part</th><th>Covers</th><th>Used in</th></tr></thead>
+     <tbody>
+      <tr><td class="nw"><b>18497-1:2024</b></td><td>Machine design principles and vocabulary</td><td>The whole port: the VCU stays the safety authority</td></tr>
+      <tr><td class="nw"><b>18497-2:2024</b></td><td>Obstacle protection systems</td><td>Guardrail parity in Stages 4 and 7d; the Stage 9 campaign</td></tr>
+      <tr><td class="nw"><b>18497-3:2024</b></td><td>Autonomous operating zones</td><td>Geofence parity in Stage 4</td></tr>
+      <tr><td class="nw"><b>18497-4:2024</b></td><td>Verification methods and validation principles</td><td>Gate records, and the validation before driverless use</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="risks">
+ <div class="wrap">
+  <h2>Most risks are retired by Stage 0 and the spare Orin</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th><th>Retired in</th></tr></thead>
+   <tbody>
+    <tr><td><b>No Jetson Linux 39 BSP for the carrier</b></td><td><span class="lv m">Medium</span></td><td><span class="lv h">High</span></td><td>Ask the vendor on day one; BSP spike on the spare; Paths B and C keep one ROS release</td><td class="nw">Stage 0</td></tr>
+    <tr><td><b>Missing ONNX sources, or TensorRT 11 removals</b></td><td><span class="lv m">Medium</span></td><td><span class="lv h">High</span></td><td>ONNX audit; like-for-like on TensorRT 10.16 first; Q/DQ quantization and NMS changes as their own step; retrain RowRunner if no source exists</td><td class="nw">Stages 0, 7</td></tr>
+    <tr><td><b>Actuation regression</b></td><td><span class="lv l">Low</span></td><td><span class="lv h">High</span></td><td>Interlock, motion ladder, fault injection; the VCU stays the safety authority</td><td class="nw">Stage 5</td></tr>
+    <tr><td><b>Two writers on CAN, a topic or a TF edge</b></td><td><span class="lv m">Medium</span></td><td><span class="lv h">High</span></td><td>CAN census, ownership table, runtime publisher check, <code>Conflicts=</code></td><td class="nw">Stages 0–5</td></tr>
+    <tr><td><b>The bridge in a safety path</b></td><td><span class="lv m">Medium</span></td><td><span class="lv h">High</span></td><td>Inner loop never bridged; staleness watchdogs; x3 last</td><td class="nw">Stage 7d</td></tr>
+    <tr><td><b>Driver gaps</b>: ZED on JetPack 7.2, swiftnav on Jazzy, e-con controls, the H.264 cameras</td><td><span class="lv m">Medium</span></td><td><span class="lv m">Medium</span></td><td>Spike in Stage 0; like-for-like ports first, such as the rclpy Piksi driver</td><td class="nw">Stages 0, 4, 7</td></tr>
+    <tr><td><b>Nav2 behaves differently from TEB</b></td><td><span class="lv h">High</span></td><td><span class="lv m">Medium</span></td><td>Simulation, shadow, then the ladder; ROS 1 TEB stays in the container as the fallback</td><td class="nw">Stage 6</td></tr>
+    <tr><td><b>Python 3.12, PEP 668 and the Python 2.7 code</b></td><td><span class="lv h">High</span></td><td><span class="lv l">Low</span></td><td>apt packages and venvs; can_data_logging ported</td><td class="nw">Stages 3, 8</td></tr>
+    <tr><td><b>DDS misconfiguration</b>: interface leaks, QoS mismatches</td><td><span class="lv m">Medium</span></td><td><span class="lv m">Medium</span></td><td>One configuration from Ansible; pinned port; the Stage 2 soak on live traffic</td><td class="nw">Stage 2</td></tr>
+    <tr><td><b>Slow Orin rollback</b></td><td><span class="lv h">High</span> without a spare</td><td><span class="lv m">Medium</span></td><td>Buy the swap kit; otherwise schedule windows when the tractor is idle</td><td class="nw">Stage 7</td></tr>
+    <tr><td><b>n1’s debt outside ROS</b>: MySQL 5.7, open Mosquitto, Janus admin API, NFS no_root_squash</td><td><span class="lv h">High</span></td><td><span class="lv m">Medium</span></td><td>Fixed inside the Stage 8 submodules; credentials rotated in Stage 0</td><td class="nw">Stages 0, 8</td></tr>
+    <tr><td><b>Field-season timing</b></td><td><span class="lv m">Medium</span></td><td><span class="lv m">Medium</span></td><td>Vehicle stages (5, 7) run when the tractor can be spared; bench work fills the rest</td><td class="nw">All</td></tr>
+    <tr><td><b>Unknown ECUs on can0</b></td><td><span class="lv m">Medium</span></td><td><span class="lv m">Medium</span></td><td>CAN census; unmatched IDs logged, not dropped; can0 after can1</td><td class="nw">Stages 0, 4</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="effort">
+ <div class="wrap">
+  <h2>About 75 engineer-weeks, with the widest ranges where the unknowns are</h2>
+  <div class="effg">
+   <div><div id="eff"></div><p class="small" style="margin-top:8px">Bars show the estimate; the whiskers show the low–high range.</p></div>
+   <div>
+    <p>Effort is counted per stage, in engineer-weeks, with no dates. Elapsed time depends on how many people work in parallel, because bench work runs alongside vehicle work:</p>
+    <ul>
+     <li>Stage 1 starts once Stage 0’s inventory and recordings exist.</li>
+     <li>The Orin images and engines are prepared on the spare during Stages 4–6.</li>
+     <li>n1’s service rebuilds are rehearsed on the bench during Stage 7.</li>
+    </ul>
+    <p>The four Orin windows add up to 15 engineer-weeks (12–22), the largest block of work. The widest ranges sit where the research found unknowns: the carrier BSP and TensorRT changes (Stage 7), Nav2 tuning against TEB (Stage 6), and the motion ladder (Stage 5).</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="next">
+ <div class="wrap">
+  <h2>After the port: models, a world model and the Lyrical hop</h2>
+  <div class="g2">
+   <div class="card"><div class="ct"><b>Action 1 · ROS 2 port</b><span>this page</span></div><div class="bd"><p style="margin:0">About 75 engineer-weeks. It ends with ROS 1 retired, MCAP recordings from every host and a validated control block, which is what Actions 2 and 3 build on.</p></div></div>
+   <div class="card"><div class="ct"><b>Action 2 · Model upgrade</b><span>after Stage 7</span></div><div class="bd"><p style="margin:0">Alpamayo 2 Super, about 34B parameters on H100-class hardware, acts as a teacher: it labels data and distils smaller students for Orin TensorRT, trained from the MCAP data engine. Alpamayo 1.5 stays an off-vehicle research track. Camera clarity, SuperPoint/SuperGlue and the GRU odometry stay.</p></div></div>
+   <div class="card"><div class="ct"><b>Action 3 · World model</b><span>after Stage 9</span></div><div class="bd"><p style="margin:0">A digital twin in Isaac Sim 6.0 with Jazzy, then a world model that runs as a shadow planner. It never sits in the safety loop: guardrails and the VCU keep authority.</p></div></div>
+   <div class="card"><div class="ct"><b>Action 4 · Jazzy → Lyrical</b><span>before May 2029</span></div><div class="bd"><p style="margin:0">Once JetPack moves to Ubuntu 26.04. The same staged method applies, and rmw_zenoh is re-evaluated at that point.</p></div></div>
+  </div>
+ </div>
+</section>
+
+<footer class="band foot" id="sources">
+ <div class="wrap">
+  <h2>Sources</h2>
+  <h3>Research</h3>
+  <ul class="src">
+   <li><a href="https://docs.ros.org/en/jazzy/Releases.html">ROS 2 releases</a> and <a href="https://endoflife.date/ros-2">ROS 2 end-of-life dates</a></li>
+   <li><a href="https://developer.nvidia.com/embedded/jetpack/downloads/archive-7.2">JetPack 7.2</a>, <a href="https://developer.nvidia.com/embedded/jetpack/downloads/archive-7.2.1">7.2.1</a>, <a href="https://developer.nvidia.com/embedded/jetpack/downloads/archive-7.2.2">7.2.2</a> and the <a href="https://forums.developer.nvidia.com/t/jetpack-7-2-jetson-software-goes-agentic-with-jetson-linux-39-2/372059">JetPack 7.2 announcement</a></li>
+   <li><a href="https://docs.nvidia.com/jetson/archives/r39.2.2/ReleaseNotes/Jetson_Linux_Release_Notes_r39.2.2.pdf">Jetson Linux 39.2.2 release notes</a> and the <a href="https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/HR/JetsonModuleAdaptationAndBringUp/JetsonOrinNxNanoSeries.html">Orin NX carrier adaptation guide</a></li>
+   <li><a href="https://developer.nvidia.com/embedded/jetpack-sdk-62">JetPack 6.2</a>, <a href="https://docs.nvidia.com/jetson/archives/r36.2/DeveloperGuide/IN/QuickStart.html">Jetson quick start</a> (Orin NX on the P3768 carrier), <a href="https://docs.nvidia.com/jetson/archives/r36.2/DeveloperGuide/SD/FlashingSupport.html">flashing and backup</a></li>
+   <li><a href="https://nvidia-isaac-ros.github.io/releases/index.html">Isaac ROS releases</a> and the <a href="https://forums.developer.nvidia.com/t/roadmap-for-isaac-ros-jazzy-on-orin-devices/375982">Jazzy-on-Orin roadmap</a></li>
+   <li><a href="https://docs.isaacsim.omniverse.nvidia.com/6.0.0/installation/install_ros.html">Isaac Sim 6.0 with ROS 2</a>; <a href="https://gazebosim.org/docs/all/ros_installation">Gazebo with ROS</a> (Harmonic for Jazzy)</li>
+   <li><a href="https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/engine-compatibility.html">TensorRT engine compatibility</a> and <a href="https://docs.nvidia.com/deeplearning/tensorrt/11.4.1/api/migration/tensorrt-10x-to-11x.html">migrating from TensorRT 10 to 11</a></li>
+   <li><a href="https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/jetson.html">Triton on Jetson</a>; <a href="https://hub.docker.com/r/dustynv/ros">dustynv/ros images</a></li>
+   <li><a href="https://github.com/ros2/ros1_bridge">ros1_bridge</a>, the <a href="https://discourse.openrobotics.org/t/bridging-the-gap-a-dockerized-ros-1-noetic-ros-2-jazzy-bridge-ubuntu-24-04-for-gradual-migration/57681">Noetic–Jazzy Docker bridge</a>, <a href="https://github.com/hsd-dev/action_bridge">action_bridge</a></li>
+   <li><a href="https://docs.ros.org/en/jazzy/Installation/RMW-Implementations/Non-DDS-Implementations/Working-with-Zenoh.html">rmw_zenoh on Jazzy</a>; <a href="https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html">discovery settings</a></li>
+   <li><a href="https://docs.ros.org/en/jazzy/How-To-Guides/DDS-tuning.html">ROS 2 DDS tuning</a>, <a href="https://autowarefoundation.github.io/autoware-documentation/main/installation/additional-settings-for-developers/network-configuration/dds-settings/">Autoware DDS settings</a>, <a href="https://www.stereolabs.com/docs/ros2/dds-and-network-tuning">Stereolabs DDS tuning</a></li>
+   <li><a href="https://github.com/stereolabs/zed-ros2-wrapper">zed-ros2-wrapper</a> and <a href="https://www.stereolabs.com/developers/release">ZED SDK releases</a></li>
+   <li><a href="https://github.com/swift-nav/swiftnav-ros2">swiftnav-ros2</a> and <a href="https://support.swiftnav.com/support/solutions/articles/44001907900-connecting-swift-navigation-devices-with-tcp-ip">Swift TCP/IP connections</a></li>
+   <li><a href="https://index.ros.org/p/ros2_socketcan/">ros2_socketcan</a>, <a href="https://docs.ros.org/en/jazzy/p/usb_cam/">usb_cam</a>, <a href="https://docs.ros.org/en/jazzy/p/v4l2_camera/">v4l2_camera</a>, <a href="https://index.ros.org/p/web_video_server/">web_video_server</a>, <a href="https://index.ros.org/p/foxglove_bridge/">foxglove_bridge</a>, <a href="https://index.ros.org/p/mqtt_client/">mqtt_client</a></li>
+   <li><a href="https://index.ros.org/p/teb_local_planner/">teb_local_planner</a>; <a href="https://arxiv.org/pdf/2307.15236">Nav2 planner and controller survey</a>; <a href="https://docs.nav2.org/plugins/">Nav2 plugins</a>; <a href="https://docs.nav2.org/configuration/packages/configuring-lifecycle.html">Nav2 lifecycle manager</a>; <a href="https://github.com/open-navigation/opennav_coverage">opennav_coverage</a></li>
+   <li><a href="https://docs.ros.org/en/rolling/p/robot_localization/navsat_transform_node.html">navsat_transform</a>; <a href="https://control.ros.org/jazzy/doc/ros2_controllers/bicycle_steering_controller/doc/userdoc.html">bicycle_steering_controller</a>; <a href="https://github.com/MatPiech/ov2slam">OV2SLAM ROS 2 branch</a></li>
+   <li><a href="https://docs.ros.org/en/jazzy/How-To-Guides/Migrating-from-ROS1.html">ROS 2 migration guide</a>, <a href="https://ternaris.gitlab.io/rosbags/topics/convert.html">rosbags convert</a>, <a href="https://index.ros.org/p/magical_ros2_conversion_tool/">magical_ros2_conversion_tool</a></li>
+   <li><a href="https://mosquitto.org/documentation/migrating-to-2-0/">Mosquitto 2.0 migration</a>; <a href="https://www.pengutronix.de/en/blog/2022-02-04-initializing-can-interfaces-with-systemd-networkd.html">CAN with systemd-networkd</a></li>
+   <li><a href="https://endoflife.date/mysql">MySQL lifecycle</a> and <a href="https://ubuntu.com/security/notices/USN-7994-1">Ubuntu USN-7994-1</a> (MySQL 8.0 on 24.04)</li>
+   <li><a href="https://www.iso.org/standard/82684.html">ISO 18497 series</a>; <a href="https://huggingface.co/nvidia/Alpamayo2-Super">Alpamayo 2 Super model card</a></li>
+  </ul>
+  <h3>Repo files</h3>
+  <ul class="src">
+   <li>The <a href="../">OpenTractor architecture page</a>, built from the same folder</li>
+   <li><code>MonarchScripts/</code>: install scripts for n1, n2 and the Orins, <code>start.sh</code>, systemd units, pcb_support</li>
+   <li><code>Bag Files/</code>: three bags carrying <code>/calibration/stream</code> and <code>/planning_manager/status</code></li>
+   <li><code>OpenTractor.docx</code>, <code>OpenTractor ROSMasterInfo.docx</code>, <code>Linux Boot Workflow.docx</code></li>
+   <li>The DBC-derived sensor, actuator and microcontroller reports; <code>dv_urdf.xml</code></li>
+   <li><code>Tractor_AI_Models_Report_Redesigned.docx</code>, <code>AI_Models_With_Alpamayo.docx</code>, <code>World Models.docx</code></li>
+  </ul>
+  <p class="small" style="color:#bfe0e8;margin-top:14px">Prepared December 2026. No credential from the repo appears on this page; rotate them in Stage 0 all the same.</p>
+ </div>
+</footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>String(Math.round(v*100)/100);
+const ORG=['Recall within 1 point on the labelled set','Latency p99 within 10% of baseline; frame drops ≤ 0.1%','8-hour soak without thermal throttling'];
+const OBACK='Swap the original module back (minutes), or restore the image (about 1 hour).';
+const STAGES=[
+ {k:'0',n:'Prepare',s:'Prepare',s2:'Prepare',lane:0,where:'Bench; the tractor is only read',e:[8,6,10],
+  what:'Record how ROS 1 behaves today, make every host restorable, and answer the Orin BSP question before anything changes.',
+  why:'Every later gate compares against these recordings and baselines, and the BSP answer decides the Orin path.',
+  gate:['A restored image boots and rejoins the graph','BSP path chosen (A, B or C), with test evidence','Baselines and the recording kit saved','All 192 nodes assigned to a submodule and an owner'],
+  back:'Nothing on the vehicle changes.',par:'Runs alone. Stage 1 starts once the inventory and recordings exist.',
+  subs:[
+   {n:'Node and topic inventory',m:'Nothing moves. The live graph is dumped into one table: node → host → package → submodule → owner, and topic → type → rate → publishers → subscribers → latched → bridge rule.',c:'All 192 nodes have a submodule and an owner, and the table generates the bridge allowlist.',w:'Nodes started outside the launch files: scripts, cron jobs, systemd units.',e:1},
+   {n:'CAN sender census',m:'candump on every bus for a full working session, with each transmitted ID matched to its writer through the DBC files: n2’s outbound node, OTA_580, x2’s roof reboot, and any Orin CAN (x1 and x2 at 500 kbit/s, x3 and x4 at 250 kbit/s).',c:'Every transmitted ID has exactly one known writer.',w:'Unknown ECUs on can0, and IDs such as 0x301 and 0x303 that mean different things on different segments.',e:0.5},
+   {n:'Sources and CI skeleton',m:'The running release goes into git with tags, together with the DBCs, URDF, launch files, systemd units and install scripts.',c:'The running release rebuilds from git.',u:'Replace the stale install scripts (Melodic, JetPack 4.5) with Ansible roles.',e:0.5},
+   {n:'Golden images and restore drill',m:'Full disk images of n1, n2 and each Orin, plus config backups: the MySQL dump, /etc, Mosquitto, Janus and the NFS exports.',c:'One image restored onto spare media boots and rejoins the graph.',w:'The Jetson backup tool has caveats on custom carriers.',e:1},
+   {n:'Recording kit',m:'A scripted session that records candump logs per bus, raw SBP per Piksi stream, a rosbag of every non-image topic (converted to MCAP), ZED SVO2 on x3 and x4, short raw See3CAM clips and a labelled perception set. It covers row following, headland turns, copycat, each implement and obstacle stops.',c:'Every replay test in later stages has its input.',e:1.5},
+   {n:'Baseline metrics',m:'Measured on ROS 1: cross-track error, CAN transmit period and jitter per command ID, stop latency from detection to brake command, CPU, GPU and RAM per host, model recall and topic rates.',c:'Each threshold on this page has a measured ROS 1 value.',e:1},
+   {n:'ONNX source audit',m:'For every .trt engine: find the ONNX or PyTorch source, the INT8 calibration data, and every plugin it uses, NMS plugins in particular.',c:'Every engine can be rebuilt, or has a retraining plan.',w:'RowRunner (2021) and anything exported from TensorFlow 1.15. TensorRT 11 drops implicit INT8 calibration and the NMS plugins.',e:0.5},
+   {n:'BSP spike: Path A, B or C',m:'On the spare module, or on x2 in a window: flash JetPack 7.2.1 with the carrier vendor’s BSP, then test pcb_support (I²C switch, MAC), CAN, the USB 3 cameras, NVMe, the ZED SDK, one TensorRT rebuild, Isaac ROS and a Jazzy container.',c:'A written decision with test evidence.',w:'No Jetson Linux 39 BSP from the carrier vendor: ask for it on day one.',e:1.5},
+   {n:'Rotate credentials',m:'The shared sudo password, the router login and the database and TURN credentials in scripts and docs are rotated and moved to a secret store such as Ansible Vault, before the scripts are copied into images and CI.',c:'No secret in git, checked by CI.',e:0.5}
+  ]},
+ {k:'1',n:'Foundations',s:'Foundations',s2:'Foundations',lane:0,where:'Bench and CI',e:[10,8,13],
+  what:'Build what every port needs: the interfaces, the bridge, CI, launch and parameter conventions, time sync, the replay harness and simulation.',
+  why:'Built once, these serve every node port that follows.',
+  gate:['Every custom type round-trips ROS 1 → ROS 2 → ROS 1 bit-exact through the bridge','The replay harness reproduces ROS 1 outputs from the Stage 0 recordings','CI green on amd64 and arm64'],
+  back:'Nothing on the vehicle changes.',par:'Overlaps the end of Stage 0.',
+  subs:[
+   {n:'Interfaces port',m:'ros_can_msgs, calibration and every other custom message and service, as ROS 2 packages with the same package and type names.',t:'ROS 2 interface packages.',c:'Every type round-trips bit-exact, including /planning_manager/status and /calibration/stream.',u:'Field names become lowercase where the DBC names are uppercase, as ROS 2 requires, with mapping rules for the bridge.',w:'header.seq no longer exists; time and duration fields map to builtin_interfaces.',e:2},
+   {n:'Bridge image',m:'One container image with Noetic built from source and Jazzy on Ubuntu 24.04, and ros1_bridge built from source against every custom interface and mapping rule.',t:'ros1_bridge parameter_bridge.',c:'Every custom pair appears in the bridge’s list of supported pairs.',w:'Package names must match on both sides, or the pair is not built.',e:2},
+   {n:'CI on amd64 and arm64',m:'colcon builds, tests and linters for the NUC and Orin targets, plus versioned images.',c:'Clean builds from scratch on both architectures.',e:1.5},
+   {n:'Launch and parameter conventions',m:'roslaunch XML becomes ROS 2 launch files, and rosparam becomes per-node YAML with declared parameters. magical_ros2_conversion_tool does the rote parts.',c:'A converted sample workspace starts with identical parameters.',e:0.5},
+   {n:'Lifecycle template and bringup',m:'A managed-node template and an ordered bringup with heartbeats, the Nav2 lifecycle-manager pattern, started by systemd with Restart=on-failure.',u:'Replaces the sleeps and rostopic polling at boot.',e:1},
+   {n:'Time sync',m:'chrony on all six hosts with n1 as the local server; ROS units start after time-sync.target.',c:'Clock offset p99 ≤ 1 ms between hosts.',e:0.5},
+   {n:'Replay harness and parity checker',m:'Plays the recordings into a node (CAN frames into a virtual bus, SBP through a fake TCP server, MCAP into ROS 2) and compares outputs field by field with tolerances.',c:'It reports a pass for the ROS 1 node against its own recording.',e:1.5},
+   {n:'Simulation and VCU emulator',m:'Isaac Sim 6.0 if an RTX workstation is available, otherwise Gazebo Harmonic, plus a VCU emulator on a virtual bus that answers GILES01_Command_* frames, enforces permissions and flags command loss.',c:'The scenario set runs headless in CI.',e:1}
+  ]},
+ {k:'2',n:'Observe only',s:'Observe',s2:'Observe only',lane:1,where:'n1, as containers on Ubuntu 20.04',e:[3,2,4],
+  what:'Run the bridge, an MCAP recorder and foxglove_bridge against live ROS 1 traffic. Nothing on ROS 2 publishes yet.',
+  why:'Proves the bridge, the DDS settings and recording on real traffic before any ROS 2 node depends on them.',
+  gate:['8-hour soak: per-topic message counts match the ROS 1 bag','Added latency p99 ≤ 5 ms; the bridge uses ≤ 1 CPU core','Clock offset p99 ≤ 1 ms','ROS 1 baseline unchanged'],
+  back:'Stop the containers.',par:'Can overlap Stage 1’s simulation work.',
+  subs:[
+   {n:'Bridge container on n1',m:'parameter_bridge with the allowlist generated from the ownership table. Entries are bridged both ways, so a runtime check makes sure each topic has publishers on one side only.',t:'ros1_bridge in its container.',c:'Per-topic counts match; no topic has publishers on both sides.',e:1},
+   {n:'MCAP recorder',m:'rosbag2 records the bridged topics in 5-minute MCAP files beside the ROS 1 recorder.',c:'Counts and timestamps match the ROS 1 bags.',e:0.5},
+   {n:'foxglove_bridge and diagnostics',m:'Engineers watch the graph from laptops through foxglove_bridge on n1 instead of joining DDS; diagnostics report the bridge’s rate, latency and CPU.',e:1},
+   {n:'DDS settings on live traffic',m:'The Cyclone configuration (pinned port, peers, buffers) under real rates.',c:'No DDS traffic on docker0 or tailscale0, and no dropped samples at soak rates.',e:0.5}
+  ]},
+ {k:'3',n:'Install n2',s:'Install n2',s2:'Install n2',lane:2,where:'n2',e:[3,2,5],
+  what:'Ubuntu 24.04 on a new SSD, with tractor_ws running unchanged in a Noetic container.',
+  why:'n2 drives the vehicle, so it gets the new OS first, while its ROS 1 workload stays byte for byte the same.',
+  gate:['CAN transmit period within ±1% and jitter ≤ baseline + 1 ms','Rungs R1–R3 within 10% of baseline with ROS 1 in the container','One full ROS 1 field session with no regression'],
+  back:'Boot the old SSD, about 15 minutes.',par:'n2 is out of service only for the install and the checks.',
+  subs:[
+   {n:'Ubuntu 24.04 on a new SSD',m:'An Ansible role builds n2 from scratch: hostname, static IP, users, NFS mounts from n1, chrony. The old SSD stays untouched for A/B boot.',c:'The host rejoins the LAN and its mounts.',e:0.5},
+   {n:'Legacy Noetic container',m:'An image built from n2’s install steps (Ubuntu 20.04, Noetic) runs tractor_ws unchanged, on the host network so can0, can1 and the LAN look native.',c:'Every tractor_ws node starts and registers with the master on n1.',e:1},
+   {n:'CAN through systemd-networkd',m:'can0 at 250 kbit/s and can1 at 500 kbit/s, with automatic restart after bus-off.',u:'Fixes the can0 block that lost its first line in the old interfaces file.',c:'Both buses come up on every boot, and bus-off recovers on its own.',e:0.5},
+   {n:'Jazzy and DDS base',m:'ROS 2 Jazzy from apt, Cyclone DDS, the shared DDS environment and sysctl settings; pip-only packages go in venvs because of PEP 668.',e:0.5},
+   {n:'Check on the vehicle',m:'CAN transmit timing measured with ROS 1 in the container, rungs R1 to R3, and one field session.',c:'The stage gate.',e:0.5}
+  ]},
+ {k:'4',n:'n2 shadow, sensors first',s:'Shadow n2',s2:'n2 shadow',lane:2,where:'n2',e:[10,8,13],
+  what:'Port n2’s nodes one at a time. Each runs beside its ROS 1 original, publishes under /shadow/ and is compared until it matches. Read-only sensors go first.',
+  why:'CAN and GNSS can be read by both stacks at once, so their nodes are proven on live data without touching control.',
+  gate:['Each submodule passes its own check','Nothing in shadow publishes TF or writes to a real CAN bus'],
+  back:'Stop the shadow node: ROS 1 never stopped owning.',par:'The Orin bench work on the spare can run alongside.',
+  subs:[
+   {n:'CAN receive: can1, then can0',m:'ros2_socketcan receivers and a DBC decoder publish the same decoded topics under /shadow/. SocketCAN gives every reader every frame, so ROS 1 keeps its own copy.',t:'ros2_socketcan with a cantools decoder.',c:'100% field match over a recorded and a live session; rates within ±2%.',u:'A decoder generated from the DBC files instead of hand-written code.',w:'can0 carries unknown ECUs: log unmatched IDs instead of dropping them.',e:2},
+   {n:'GNSS: three Piksi streams',m:'ethz_piksi_ros ported to rclpy like for like (same SBP parsing, topics and frames), reading rear RTK (55101), rear SPP (55302) and front heading (55201) through a small TCP fan-out: one connection to the receiver, copies to both drivers.',t:'rclpy port, then swiftnav-ros2.',c:'Identical fix, RTK status and heading over a session.',u:'Switch to swiftnav-ros2 after parity, as its own gated step.',w:'Check first whether a Piksi TCP server accepts a second client; the rear unit already uses both of its servers.',e:2},
+   {n:'Odometry, IMU and BMS',m:'Wheel odometry from the TCU wheel speeds and the steering angle, the VCU IMU frames and BMS state, with the same frames and units.',c:'Bit-exact values and identical frame IDs.',e:1},
+   {n:'EKF and navsat',m:'robot_localization ekf and navsat_transform with the ROS 1 YAML ported; publish_tf is false while in shadow.',t:'robot_localization.',c:'Pose p95 within 2 cm and 0.2° of ROS 1.',u:'Review covariances and add diagnostics.',e:1.5},
+   {n:'Guardrails and geofence',m:'Like-for-like port. Inputs from bridged perception topics carry a staleness watchdog: stale means stop.',c:'Same decision on 100% of recorded stop events.',u:'An explicit fail-safe on stale inputs.',w:'Perception still arrives over the bridge until Stage 7.',e:1.5},
+   {n:'Path tracking',m:'Tracks the ROS 1 planners’ paths and publishes /shadow/control/drive.',c:'Steering command p99 within 0.1° of /control/drive.',e:1},
+   {n:'CAN transmit, dry run',m:'Encodes /shadow/control/drive and the other commands into GILES01_Command_* frames on a virtual bus only; a comparator checks them against the live frames from ROS 1.',c:'Byte-identical except the rolling-counter phase; period within ±1%.',w:'Never pointed at a real bus in this stage.',e:1}
+  ]},
+ {k:'5',n:'Control-block handover',s:'Handover',s2:'Handover',lane:2,where:'n2 and the tractor',e:[8,6,12],
+  what:'CAN receive and transmit, GNSS, odometry, EKF, guardrails, geofence and path tracking change hands together. Planners stay on ROS 1 and send paths over the bridge.',
+  why:'These nodes close one loop. Handing them over together keeps the inner loop off the bridge.',
+  gate:['Rungs R1–R5 pass, then 20 hours of supervised operation','E-stop, takeover and command-loss tests pass on every rung','Driverless permission stays off'],
+  back:'One systemd command swaps back to the ROS 1 block (Conflicts=), in about a minute.',par:'Run it when the tractor can be spared from field work.',
+  subs:[
+   {n:'CAN transmit interlock',m:'The ROS 2 transmit node activates only after 500 ms with no other GILES01_Command_* frames on the bus; systemd Conflicts= links the ROS 1 and ROS 2 transmit units; after any restart, transmit stays inactive until the operator re-arms it.',c:'Starting a second writer is refused every time.',e:1.5},
+   {n:'Fault injection',m:'On the virtual bus with the VCU emulator, then on the tractor at R1: inputs stopped, node killed, bridge dropped, CPU stress, clock step.',c:'The VCU flags command loss within its timeout every time, and ROS 2 stops safely.',e:1.5},
+   {n:'Block switch-over',m:'A systemd target stops the block’s ROS 1 nodes in the container and activates the ROS 2 block. ROS 2 now owns TF map → odom → base_link, bridged to ROS 1 for the planners and the Orins.',c:'One owner per topic and TF edge, checked at runtime.',e:1},
+   {n:'Motion ladder R0–R6',m:'Each rung with go and no-go criteria, an operator and a safety observer.',c:'Each rung within baseline before the next.',e:3},
+   {n:'Supervised soak',m:'20 hours of supervised work across tasks, compared with the baselines.',c:'No regression and no unplanned stop.',e:1}
+  ]},
+ {k:'6',n:'Planners',s:'Planners',s2:'Planners',lane:2,where:'n2',e:[9,6,14],
+  what:'Move the planners onto the ROS 2 control block, one at a time. TEB has no Jazzy release, so Nav2 replaces it.',
+  why:'Planners consume localization, which ROS 2 now owns. Actions don’t cross the bridge, so each action client moves with its server.',
+  gate:['Cross-track error ≤ baseline','Rungs R3–R6 pass with the ROS 2 planners','No ROS 1 node left on n2'],
+  back:'Give ownership back to the ROS 1 planners in the container.',par:'The Orin bench work continues on the spare.',
+  subs:[
+   {n:'Copycat',m:'Record-and-replay path following, like for like.',c:'Replayed paths within baseline cross-track error.',e:1},
+   {n:'Autodrive and implements',m:'Task logic with hitch, PTO and hydraulics control, moved together with its action servers.',c:'Rung R5 for each implement, one at a time.',e:2},
+   {n:'TEB → Nav2',m:'TEB and move_base_flex give way to Nav2: the Smac Hybrid-A* planner and the MPPI controller with its Ackermann motion model, using the turning radius from the ±61.44° steering limit and the wheelbase. The move_base_flex actions become Nav2 actions.',t:'Nav2 with Smac Hybrid-A* and MPPI.',c:'Simulation, then shadow, then rungs R3–R6, with cross-track error and obstacle behaviour ≤ baseline.',w:'Behaviour near rows and at headlands will differ from TEB. ROS 1 TEB stays in the container as the fallback until this passes.',e:4.5},
+   {n:'Calibration and survey',m:'/calibration/stream (calibration/CalibrationStream) and the survey tools, like for like.',c:'Same calibration outputs from the same recordings.',e:1},
+   {n:'OTA_580, decoupled',m:'The TTC580 firmware tool becomes a standalone maintenance program (python-can, no ROS), run only in maintenance mode.',w:'There is no bench VCU: test only where a VCU recovery path exists.',e:0.5}
+  ]},
+ {k:'7a',n:'Orin x2',s:'x2',s2:'Orin x2',lane:4,where:'x2: rear and PTO vision',e:[3.5,3,5],
+  what:'Rear-left, rear-right and PTO cameras, YOLOv7, clarity and the implement models on Triton, and the only Orin CAN writer: the roof reboot.',
+  why:'x2 is the least safety-critical Orin, so it proves the recipe that the other three reuse.',
+  gate:ORG.concat(['Roof-reboot frames byte-identical in dry run']),back:OBACK,par:'Prepared on the spare during Stages 4–6.',
+  subs:[
+   {n:'Platform bring-up',m:'JetPack 7.2.1 with the carrier BSP (Path A); pcb_support (I²C switch errata, MAC) checked on kernel 6.8; NFS mounts from n1; nvpmodel and clocks; chrony; Cyclone.',c:'Right MAC, mounts, clocks and DDS before any camera starts.',e:0.5},
+   {n:'Cameras, one at a time',m:'Rear-left, then rear-right, then PTO, then the rear H.264 stream, with usb_cam or v4l2_camera and udev names from the camera serial map, at 1920×1536 and 15 fps.',c:'15 fps ±2% and frame drops ≤ 0.1% per camera before the next one starts.',w:'The e-con exposure and HDR controls under the new driver.',e:0.75},
+   {n:'Engines on TensorRT 10.16',m:'YOLOv7, clarity, the implement YOLO, InSPyReNet and the one-shot models rebuilt from ONNX; code moved to enqueueV3 and named tensors; plugins rebuilt; INT8 recalibrated.',c:'Recall within 1 point; latency within 10%.',u:'Later, TensorRT 11.4 with JetPack 7.2.2: Q/DQ quantization, strong typing, and NMS without the removed plugins.',e:1},
+   {n:'Serving',m:'Triton as a container, which is how JetPack 7.2 ships it, with the same model repository, or Isaac ROS DNN inference nodes.',c:'Same outputs as direct TensorRT; GPU memory within budget.',e:0.5},
+   {n:'Perception nodes and web video',m:'Detection, tracking and implement-state nodes as composable nodes; web_video_server for debug streams. Outputs are bridged to ROS 1 consumers until they move.',e:0.5},
+   {n:'Roof-reboot CAN transmit',m:'Dry run on a virtual bus against the ROS 1 frames, then live behind the same interlock as n2’s transmit.',c:'Byte-identical frames and a single writer.',e:0.25}
+  ]},
+ {k:'7b',n:'Orin x1',s:'x1',s2:'Orin x1',lane:3,where:'x1: front RGB vision',e:[3.5,3,5],
+  what:'Front-left, front-right and driver cameras and the front H.264 stream; YOLOv7, clarity, tracking and SuperPoint/SuperGlue on Triton.',
+  why:'Same recipe as x2 without a CAN writer. Front detections feed guardrails, so x1 follows once the recipe is proven.',
+  gate:ORG,back:OBACK,par:'Its image and engines are prepared on the module freed from x2.',
+  subs:[
+   {n:'Platform bring-up',m:'The x2 image with x1’s identity.',e:0.25},
+   {n:'Cameras, one at a time',m:'Front-left, front-right, driver, then the front H.264 stream.',c:'Per-camera rate and drop checks as on x2.',e:0.75},
+   {n:'Engines',m:'YOLOv7 and clarity reuse x2’s builds; SuperPoint and SuperGlue are rebuilt.',w:'Dynamic shapes and custom plugins in the matching models.',e:1},
+   {n:'Serving',m:'Triton, as on x2.',e:0.5},
+   {n:'Perception nodes and web video',m:'Detection, tracking and feature matching as composable nodes.',e:0.75},
+   {n:'CAN at 500 kbit/s',m:'Port whatever the census found x1 doing on CAN, like for like.',w:'If the census finds a writer, it gets the interlock.',e:0.25}
+  ]},
+ {k:'7c',n:'Orin x4',s:'x4',s2:'Orin x4',lane:6,where:'x4: rear stereo and mapping',e:[4,3,6],
+  what:'Rear ZED, PIDNet segmentation, tracking, proximity map, obstacle detection, GRU inertial odometry and the local mapper.',
+  why:'The first ZED host. Its outputs feed planning, while the front guardrails stay on x3 until last.',
+  gate:ORG.concat(['Map and odometry match on SVO2 replay']),back:OBACK,par:'Prepared on the module freed from x1.',
+  subs:[
+   {n:'Platform and ZED SDK',m:'The common image plus ZED SDK 5.x.',w:'ZED SDK support for JetPack 7.2 is new, and Stereolabs’ JetPack 7.2 Docker support was still open.',e:0.5},
+   {n:'Rear ZED',m:'zed-ros2-wrapper with today’s settings: image at 10 Hz, IMU at 100 Hz, depth 0.25–10.25 m, point-cloud publisher off.',c:'Rates and depth parity on SVO2 replay.',e:0.75},
+   {n:'Engines',m:'PIDNet and clarity rebuilt; the GRU odometry model exported to ONNX.',c:'Segmentation and odometry match on replay.',e:0.75},
+   {n:'Mapping and odometry',m:'Proximity map, obstacle detection, local mapper and GRU inertial odometry as composable nodes, on PCL 1.14.',c:'Map and obstacle parity on replay; obstacle recall within 1 point.',e:1.25},
+   {n:'Tracking and web video',m:'Multi-object tracking and debug streams.',e:0.5},
+   {n:'Soak',m:'8 hours with GPU and CPU temperatures logged.',e:0.25}
+  ]},
+ {k:'7d',n:'Orin x3',s:'x3',s2:'Orin x3',lane:5,where:'x3: front stereo, guardrails and rows',e:[4,3,6],
+  what:'Front ZED, ground filter, image–cloud fusion, clustering, vehicle guardrails and RowRunner, plus the data_collection share.',
+  why:'Its guardrails and RowRunner act on the tractor’s path directly. By now the recipe and the ZED port are proven twice.',
+  gate:ORG.concat(['Same stop decisions on 100% of recorded events','Row following within baseline on rungs R4–R6']),back:OBACK,par:'Prepared on the module freed from x4.',
+  subs:[
+   {n:'Platform bring-up',m:'The common image, the ZED SDK and the data_collection share.',e:0.25},
+   {n:'Front ZED',m:'Wrapper with today’s settings: resolution ×0.70, 25° pitch, depth 1.0–11.35 m, image and cloud at 10 Hz.',c:'Depth parity on SVO2.',e:0.75},
+   {n:'Cloud pipeline',m:'Ground filter (1 cm), image–cloud fusion (2.5 cm) and clustering on PCL 1.14.',c:'Same clusters and obstacle list on replay.',e:1},
+   {n:'Vehicle guardrails',m:'Like-for-like port with a staleness watchdog.',c:'Same decision on 100% of recorded stop events, plus ISO 18497-2-style obstacle cases.',e:1},
+   {n:'RowRunner',m:'Rebuilt for TensorRT 10.16 from its source, or retrained if none exists.',c:'Row-following parity on recorded rows, then rungs R4–R6.',w:'The oldest model on the tractor, from 2021.',e:0.75},
+   {n:'Web video and soak',m:'Debug streams, then an 8-hour soak.',e:0.25}
+  ]},
+ {k:'8',n:'n1 last',s:'n1',s2:'n1',lane:1,where:'n1',e:[6,4,8],
+  what:'Ubuntu 24.04 on a new SSD with the services rebuilt; the HMI, the system manager and SLAM move to ROS 2.',
+  why:'n1 holds roscore, the HMI and many services outside ROS. Moving it last keeps the master stable while everything else changes.',
+  gate:['HMI parity checklist: every screen and action','Service tests: MySQL, MQTT, Janus, NFS','Operator sign-off'],
+  back:'Boot the old SSD.',par:'The service rebuilds are rehearsed on the bench during Stage 7.',
+  subs:[
+   {n:'Services on Ubuntu 24.04',m:'Ansible builds nginx, Redis, Tailscale, NFS, Mosquitto, Janus and MySQL.',u:'MySQL 5.7 → 8.4 LTS by dump and restore (Ubuntu 24.04’s own 8.0 is past upstream end of life); Mosquitto 2 with a password file and ACLs, since anonymous access is off by default; Janus admin API off; NFS with root_squash.',c:'Service tests pass with the HMI database restored.',e:1.5},
+   {n:'HMI ROS interface and kiosk',m:'The ROS side of hmi_server ported to rclpy; smartscreen from its .deb with GDM set to Xorg (WaylandEnable=false) so the DISPLAY :0 kiosk works; the Indicator-Engine.',c:'Every HMI screen and action works.',e:1.5},
+   {n:'System manager and controllers',m:'system_manager, the restart manager, n1_controller_ws and log_rosout as lifecycle nodes under systemd.',e:1},
+   {n:'OV2SLAM',m:'The community ROS 2 branch, tested upstream on Humble, rebuilt and checked on Jazzy.',w:'Check where its images come from: raw images are never bridged.',e:1},
+   {n:'CAN logging and MQTT tools',m:'can_data_logging moves from Python 2.7 to 3.12 in a venv with python-can 4; paho-mqtt 2.x clients get the new callback API.',e:0.5},
+   {n:'Bridge moves with n1',m:'The bridge container keeps serving the last ROS 1 consumers until Stage 9.',e:0.5}
+  ]},
+ {k:'9',n:'Retire ROS 1',s:'Retire',s2:'Retire ROS 1',lane:-1,where:'All hosts',e:[3,2,4],
+  what:'Empty the bridge, remove ROS 1, and validate before any driverless use.',
+  why:'Only once nothing has crossed the bridge for two weeks is it safe to remove the fallback.',
+  gate:['Validation report signed','Final multi-day soak'],
+  back:'The last legacy image stays archived.',
+  subs:[
+   {n:'Remove the bridge and ROS 1',m:'After two weeks with an empty allowlist, remove the bridge, roscore and the legacy containers.',e:0.5},
+   {n:'Boot without polling',m:'Lifecycle bringup, systemd Restart=on-failure, and health reported to the HMI.',e:1},
+   {n:'Validation before driverless',m:'An ISO 18497-2 and -4 style campaign: obstacle protection tests with verification and validation records. Driverless permission only after sign-off.',e:1},
+   {n:'Final soak and release',m:'A multi-day soak, then a tagged release.',e:0.5}
+  ]}
+];
+const N=STAGES.length;
+const LANES=['Bench','n1','n2','x1','x2','x3','x4'];
+const LS=['aasssssssssss','11hhhhhhhhhh2','111hhhh222222','11111111h2222','1111111h22222','1111111111h22','111111111h222'];
+
+/* ---------- route map ---------- */
+const rbox=document.getElementById('routebox'),rsvg=document.getElementById('routesvg'),sheetEl=document.getElementById('sheet'),stb=document.getElementById('stbtn');
+const RM=window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
+let sel=0,ssel=0,lastW=0,G=null;
+const f1=v=>v.toFixed(1);
+const cell=(x,y,w,h,c,i)=>`<rect x="${f1(x)}" y="${f1(y)}" width="${f1(Math.max(0,w))}" height="${h}" rx="4" class="k${c}" data-i="${i}"/>`;
+function draw(force){
+ const W=rbox.clientWidth;if(!W||(W===lastW&&!force))return;lastW=W;
+ const hz=W>=1060;
+ let s='<defs><pattern id="hyp" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--r1)"/><rect width="4" height="8" fill="var(--hy)"/></pattern></defs>';
+ let P,H,R,d='';
+ if(hz){
+  const LW=72,TOP=58,LH=46,CW=(W-LW-10)/N;H=TOP+LANES.length*LH+12;R=13;G={hz,LW,CW};
+  const cx=i=>LW+CW*(i+.5),ly=l=>TOP+LH*(l+.5);
+  s+=`<rect class="colhl" x="${f1(LW+CW*sel)}" y="4" width="${f1(CW)}" height="${H-8}" rx="6"/>`;
+  STAGES.forEach((st,i)=>{s+=`<g class="hdr" data-i="${i}"><text x="${f1(cx(i))}" y="23" text-anchor="middle" class="b">${esc(st.k)}</text><text x="${f1(cx(i))}" y="42" text-anchor="middle" class="m">${esc(st.s)}</text></g>`});
+  LANES.forEach((ln,l)=>{const y=ly(l);s+=`<text x="12" y="${y}" dominant-baseline="central" class="b">${ln}</text>`;for(let i=0;i<N;i++)s+=cell(LW+CW*i+2,y-13,CW-4,26,LS[l][i],i)});
+  s+=`<text x="${f1(LW+CW*3+10)}" y="${ly(0)}" dominant-baseline="central" class="m">Replay, CI and simulation stay behind every gate</text>`;
+  P=STAGES.map((st,i)=>[cx(i),st.lane<0?(ly(1)+ly(6))/2:ly(st.lane)]);
+  s+=`<rect class="term" x="${f1(cx(N-1)-CW/2+7)}" y="${ly(1)-19}" width="${f1(CW-14)}" height="${ly(6)-ly(1)+38}" rx="${f1(Math.min(22,(CW-14)/2))}"/>`;
+  P.forEach((p,i)=>{if(!i){d=`M${f1(p[0])} ${f1(p[1])}`;return}const q=P[i-1],m=(q[0]+p[0])/2;d+=` C${f1(m)} ${f1(q[1])} ${f1(m)} ${f1(p[1])} ${f1(p[0])} ${f1(p[1])}`});
+ }else{
+  const SW=Math.round(Math.min(170,Math.max(108,W*.3))),TOP=34,RH=40,LCW=(W-SW-6)/LANES.length;H=TOP+N*RH+8;R=Math.max(9,Math.min(12,LCW/2-3));G={hz,TOP,RH};
+  const lx=l=>SW+LCW*(l+.5),ry=i=>TOP+RH*(i+.5);
+  s+=`<rect class="colhl" x="3" y="${TOP+RH*sel}" width="${W-6}" height="${RH}" rx="6"/>`;
+  LANES.forEach((ln,l)=>{s+=`<text x="${f1(lx(l))}" y="20" text-anchor="middle" class="b">${LCW<44&&!l?'Lab':ln}</text>`});
+  STAGES.forEach((st,i)=>{const y=ry(i);s+=`<g class="hdr" data-i="${i}"><text x="8" y="${y}" dominant-baseline="central"><tspan class="b">${esc(st.k)}</tspan> ${esc(st.s2)}</text></g>`;for(let l=0;l<LANES.length;l++)s+=cell(SW+LCW*l+2,y-12,LCW-4,24,LS[l][i],i)});
+  P=STAGES.map((st,i)=>[st.lane<0?(lx(1)+lx(6))/2:lx(st.lane),ry(i)]);
+  s+=`<rect class="term" x="${f1(lx(1)-LCW/2+3)}" y="${ry(N-1)-15}" width="${f1(lx(6)-lx(1)+LCW-6)}" height="30" rx="15"/>`;
+  P.forEach((p,i)=>{if(!i){d=`M${f1(p[0])} ${f1(p[1])}`;return}const q=P[i-1],m=(q[1]+p[1])/2;d+=` C${f1(q[0])} ${f1(m)} ${f1(p[0])} ${f1(m)} ${f1(p[0])} ${f1(p[1])}`});
+ }
+ rsvg.setAttribute('viewBox',`0 0 ${W} ${H}`);rsvg.setAttribute('height',H);
+ s+=`<path class="rc" d="${d}"/><path class="rl" id="rt" d="${d}"/>`;
+ if(!RM.matches)s+=`<circle class="tok" r="6.5"><animateMotion dur="32s" repeatCount="indefinite"><mpath href="#rt"/></animateMotion></circle>`;
+ P.forEach((p,i)=>{s+=`<g class="stn${i===sel?' sel':''}" data-i="${i}" tabindex="0" role="button" aria-label="Stage ${esc(STAGES[i].k)}: ${esc(STAGES[i].n)}"><circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${f1(R)}"/><text x="${f1(p[0])}" y="${f1(p[1])}" text-anchor="middle" dominant-baseline="central" class="sl">${esc(STAGES[i].k)}</text></g>`});
+ rsvg.innerHTML=s;
+}
+function mark(){
+ if(!G)return;const r=rsvg.querySelector('.colhl');
+ if(r){if(G.hz)r.setAttribute('x',f1(G.LW+G.CW*sel));else r.setAttribute('y',G.TOP+G.RH*sel)}
+ for(const g of rsvg.querySelectorAll('.stn'))g.classList.toggle('sel',+g.dataset.i===sel);
+}
+const FL=[['m','What moves'],['t','ROS 2 target'],['c','Pass when'],['u','Upgrade in passing'],['w','Watch for']];
+function renderSheet(focusSel){
+ const st=STAGES[sel],sb=st.subs[ssel];
+ sheetEl.innerHTML=`<div><div class="sh"><h3>Stage ${esc(st.k)} · ${esc(st.n)}</h3><span class="eff">${fmt(st.e[0])} ew<small>${fmt(st.e[1])}–${fmt(st.e[2])}</small></span></div><div class="k">${esc(st.where)}</div><p>${esc(st.what)}</p><dl><dt>Why here</dt><dd>${esc(st.why)}</dd><dt>Gate</dt><dd><ul>${st.gate.map(g=>`<li>${esc(g)}</li>`).join('')}</ul></dd><dt>Rollback</dt><dd>${esc(st.back)}</dd>${st.par?`<dt>Alongside</dt><dd>${esc(st.par)}</dd>`:''}</dl><div class="pn"><button type="button" data-go="-1"${sel?'':' disabled'}>← Previous stage</button><button type="button" data-go="1"${sel<N-1?'':' disabled'}>Next stage →</button></div></div><div><div class="subl" role="group" aria-label="Submodules of stage ${esc(st.k)}, in order">${st.subs.map((x,j)=>`<button type="button" data-j="${j}" aria-pressed="${j===ssel}"><b>${esc(st.k)}.${j+1}</b><span>${esc(x.n)}</span></button>`).join('')}</div><div class="card sub"><div class="ct"><b>${esc(st.k)}.${ssel+1} ${esc(sb.n)}</b><span>${fmt(sb.e)} ew</span></div><dl>${FL.filter(f=>sb[f[0]]).map(f=>`<dt>${f[1]}</dt><dd>${esc(sb[f[0]])}</dd>`).join('')}</dl></div></div>`;
+ if(focusSel){const b=sheetEl.querySelector(focusSel);if(b&&!b.disabled)b.focus()}
+}
+function show(i){
+ sel=Math.max(0,Math.min(N-1,i));ssel=0;mark();
+ for(const b of stb.querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.i===sel));
+ renderSheet();
+}
+stb.innerHTML=STAGES.map((st,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sel}"><b>${esc(st.k)}</b>${esc(st.s2)}</button>`).join('');
+stb.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)});
+rsvg.addEventListener('click',e=>{const g=e.target.closest('[data-i]');if(g)show(+g.dataset.i)});
+rsvg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const g=e.target.closest('.stn');if(g){e.preventDefault();show(+g.dataset.i)}}});
+sheetEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.j!=null){ssel=+b.dataset.j;renderSheet(`[data-j="${ssel}"]`)}
+ else if(b.dataset.go){const go=b.dataset.go;show(sel+(+go));const q=sheetEl.querySelector(`[data-go="${go}"]`)||sheetEl.querySelector('[data-go]:not([disabled])');if(q&&!q.disabled)q.focus();else{const o=sheetEl.querySelector('[data-go]:not([disabled])');if(o)o.focus()}}});
+const roRoute=new ResizeObserver(()=>{draw();mark()});roRoute.observe(rbox);
+if(RM.addEventListener)RM.addEventListener('change',()=>{draw(true);mark()});
+draw();mark();renderSheet();
+
+/* ---------- key figures ---------- */
+const subsN=STAGES.reduce((a,s)=>a+s.subs.length,0),sum=k=>STAGES.reduce((a,s)=>a+s.e[k],0);
+document.getElementById('kfs').textContent=`${new Set(STAGES.map(s=>s.k[0])).size} · ${subsN}`;
+document.getElementById('kfe').textContent=`≈${fmt(sum(0))}`;
+document.getElementById('kfel').innerHTML=`engineer-weeks <span class="nw">(${fmt(sum(1))}–${fmt(sum(2))})</span>`;
+const mo=Math.floor((Date.now()-new Date(2025,4,31).getTime())/(864e5*30.44));
+if(mo>0)document.getElementById('kfm').textContent=`${mo} mo`;
+
+/* ---------- ownership board ---------- */
+const OCOLS=['2','3','4','5','6','7a','7b','7c','7d','8','9'];
+const OWN=[
+ ['CAN decode: /feedback/*, VCU and TCU state','11S22222222','ROS 1 → 2 until Stage 5, then ROS 2 → 1 for planners and the HMI'],
+ ['GNSS fix and heading','11S22222222','As CAN decode'],
+ ['Wheel odometry, IMU, BMS','11S22222222','As CAN decode'],
+ ['EKF pose, /tf map → odom → base_link','11S22222222','ROS 2 → 1 from Stage 5; one owner per TF edge'],
+ ['Guardrail and geofence decisions','11S22222222','ROS 2 → 1 from Stage 5, for the HMI'],
+ ['/control/drive','11S22222222','Never'],
+ ['/can/output/* into the encoder','11S22222222','Never'],
+ ['Planner paths and task state','1111S222222','ROS 1 → 2 in Stage 5, into path tracking'],
+ ['/planning_manager/status','1111S222222','ROS 1 → 2 from Stage 2; ROS 2 → 1 for the HMI after Stage 6'],
+ ['/calibration/stream','1111S222222','ROS 1 → 2 from Stage 2'],
+ ['x2 detections, implement state','11111222222','ROS 1 → 2 for guardrails in Stages 5–6'],
+ ['x1 detections, tracks, features','11111122222','ROS 1 → 2 for guardrails until 7b'],
+ ['x4 segments, map, obstacles, odometry','11111112222','ROS 1 → 2 until 7c'],
+ ['x3 obstacles, rows, guardrail inputs','11111111222','ROS 1 → 2 until 7d, behind the watchdog'],
+ ['HMI, system status, MQTT link (n1)','11111111122','Reads ROS 2 topics through the bridge until Stage 8']
+];
+const OT={'1':'ROS 1 owns it','S':'ROS 2 in shadow','2':'ROS 2 owns it'};
+document.getElementById('own').innerHTML=`<thead><tr><th>Topic or group</th>${OCOLS.map(c=>`<th>${c}</th>`).join('')}<th>Crosses the bridge</th></tr></thead><tbody>${OWN.map(r=>`<tr><td>${esc(r[0])}</td>${[...r[1]].map((c,i)=>`<td class="o o${c}" title="Stage ${OCOLS[i]}: ${OT[c]}">${c}</td>`).join('')}<td>${esc(r[2])}</td></tr>`).join('')}</tbody>`;
+
+/* ---------- effort bars ---------- */
+const MX=Math.ceil(Math.max(...STAGES.map(s=>s.e[2]))+1);
+document.getElementById('eff').innerHTML=STAGES.map(st=>`<div class="eb"><div><b>${esc(st.k)}</b> ${esc(st.s2)}</div><div class="tk"><i style="width:${(st.e[0]/MX*100).toFixed(2)}%"></i><s style="left:${(st.e[1]/MX*100).toFixed(2)}%;width:${((st.e[2]-st.e[1])/MX*100).toFixed(2)}%"></s></div><span>${fmt(st.e[0])} ew · ${fmt(st.e[1])}–${fmt(st.e[2])}</span></div>`).join('')+`<div class="eb tot"><div>Total</div><div></div><span>${fmt(sum(0))} ew · ${fmt(sum(1))}–${fmt(sum(2))}</span></div>`;
+
+/* ---------- support timeline ---------- */
+const T0=new Date(2020,0,1).getTime(),T1=new Date(2032,0,1).getTime(),ps=(y,m)=>(new Date(y,m-1,1).getTime()-T0)/(T1-T0)*100;
+const TL=[['Noetic','ROS 1 · 20.04',[2020,5],[2025,5],'old','ended May 2025'],['Humble','Ubuntu 22.04',[2022,5],[2027,5],'','to May 2027'],['Jazzy','Ubuntu 24.04',[2024,5],[2029,5],'pick','to May 2029'],['Kilted','Ubuntu 24.04',[2025,5],[2026,11],'','to late 2026'],['Lyrical','Ubuntu 26.04',[2026,5],[2031,5],'next','to May 2031']];
+const JP=[[2026,6,'7.2'],[2026,8,'7.2.1'],[2026,10,'7.2.2']];
+const tp=Math.max(0,Math.min(100,(Date.now()-T0)/(T1-T0)*100)).toFixed(2);
+const tday=`<span class="today" style="left:${tp}%"></span>`;
+document.getElementById('tl').innerHTML=TL.map(r=>{const a=ps(...r[2]),b=ps(...r[3]);return `<div class="tlr"><b>${esc(r[0])}<span>${esc(r[1])}</span></b><div class="tlt"><i class="tlb ${r[4]}" style="left:${a.toFixed(2)}%;width:${(b-a).toFixed(2)}%"></i>${tday}</div><span class="tle">${esc(r[5])}</span></div>`}).join('')+`<div class="tlr"><b>JetPack<span>Orin NX</span></b><div class="tlt">${JP.map(j=>`<span class="tick" style="left:${ps(j[0],j[1]).toFixed(2)}%" title="JetPack ${j[2]}"></span>`).join('')}${tday}</div><span class="tle">7.2 → 7.2.2</span></div><div class="tla"><span></span><div>${[2020,2021,2022,2023,2024,2025,2026,2027,2028,2029,2030,2031].map(y=>`<span style="left:${ps(y,1).toFixed(2)}%">${y}</span>`).join('')}</div><span></span></div>`;
+/* year labels: every year, every 2nd or every 4th, by the measured track width */
+const tlEl=document.getElementById('tl');
+const yearStep=()=>{const d=tlEl.querySelector('.tla div');if(!d||!d.clientWidth)return;const px=d.clientWidth/12,st=px>=44?1:px*2>=44?2:4;for(const s of d.children)s.hidden=(+s.textContent-2020)%st!==0};
+new ResizeObserver(yearStep).observe(tlEl);yearStep();
+
+/* ---------- copy buttons ---------- */
+for(const b of document.querySelectorAll('.copy'))b.addEventListener('click',async()=>{const pre=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(pre.textContent);b.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Text selected'}setTimeout(()=>b.textContent='Copy',2000)});
+}
+</script>
+</body>
+</html>
